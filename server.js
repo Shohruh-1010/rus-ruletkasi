@@ -5,44 +5,93 @@ const path = require('path');
 
 const app = express();
 const server = http.createServer(app);
-const io = new Server(server, {
-  cors: { origin: '*' }
-});
+const io = new Server(server);
 
+app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 
-// cron-job.org serverni uyg'oq ushlab turishi uchun manzil
+const BOT_TOKEN = process.env.BOT_TOKEN || '';
+const APP_URL = 'https://rus-ruletkasi.onrender.com';
+
+// cron-job.org uchun ping nuqtasi
 app.get('/ping', (req, res) => {
-  res.status(200).json({ status: 'ok', time: new Date().toISOString() });
+  res.status(200).send('OK');
 });
 
-const rooms = new Map();
-let waitingPlayer = null;
+// Telegram Bot API ga xabar yuborish
+async function sendTelegramMessage(chatId, text, replyMarkup = null) {
+  if (!BOT_TOKEN) return;
+  try {
+    const body = {
+      chat_id: chatId,
+      text,
+      parse_mode: 'HTML'
+    };
+    if (replyMarkup) body.reply_markup = replyMarkup;
 
-function generateRoomCode() {
-  let code;
-  do {
-    code = Math.floor(1000 + Math.random() * 9000).toString();
-  } while (rooms.has(code));
-  return code;
+    await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+  } catch (err) {
+    console.error('Telegram xabar xatosi:', err.message);
+  }
 }
 
-function shuffle(array) {
-  for (let i = array.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [array[i], array[j]] = [array[j], array[i]];
+// Telegram Webhook (/start va /help javoblari)
+app.post('/webhook', async (req, res) => {
+  res.sendStatus(200);
+  const msg = req.body?.message;
+  if (!msg || !msg.text) return;
+
+  const chatId = msg.chat.id;
+  const firstName = msg.from?.first_name || "Do'stim";
+  const text = msg.text.trim();
+
+  if (text.startsWith('/start') || text.startsWith('/help')) {
+    const welcomeText =
+      `🔫 <b>Assalomu alaykum, ${firstName}!</b>\n\n` +
+      `<b>Taktik Rus Ruletkasi 3D</b> oʻyiniga xush kelibsan!\n\n` +
+      `🎯 <b>Qisqacha qoidalar:</b>\n` +
+      `• Barabanga <b>🔴 Haqiqiy</b> va <b>🔵 Boʻsh</b> oʻqlar aralashtiriladi.\n` +
+      `• <b>Oʻzingga otib</b> boʻsh oʻq chiqsa — joning ketmaydi va <b>yana sen yurasan!</b>\n` +
+      `• <b>🔍 Lupa</b>, <b>⚡ Energetik</b> va <b>⛓️ Kishan</b> buyumlaridan aqlli foydalan.\n\n` +
+      `👇 Boshlash uchun quyidagi tugmani bos:`;
+
+    const keyboard = {
+      inline_keyboard: [
+        [{ text: '🎮 Oʻyinni boshlash (3D)', web_app: { url: APP_URL } }],
+        [{ text: '📤 Doʻstni 1v1 ga chaqirish', switch_inline_query: "Rus ruletkasi 3D da 1v1 o'ynaymizmi? 🔫" }]
+      ]
+    };
+
+    await sendTelegramMessage(chatId, welcomeText, keyboard);
   }
-  return array;
+});
+
+// ================= O'YIN XONALARI VA LOGIKASI =================
+const rooms = {};
+let waitingRandom = null;
+
+function generateRoomId() {
+  let id;
+  do {
+    id = Math.floor(1000 + Math.random() * 9000).toString();
+  } while (rooms[id]);
+  return id;
 }
 
 function loadMagazin(room) {
-  const total = Math.floor(Math.random() * 3) + 4; // 4, 5 yoki 6 ta o'q
+  const total = Math.floor(Math.random() * 3) + 4; // 4..6 ta o'q
   const live = Math.floor(total / 2);
-  const blank = total - live;
-  const shells = [...Array(live).fill(1), ...Array(blank).fill(0)];
-  room.magazin = shuffle(shells);
+  const shells = [...Array(live).fill(1), ...Array(total - live).fill(0)];
+  for (let i = shells.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [shells[i], shells[j]] = [shells[j], shells[i]];
+  }
+  room.magazin = shells;
 
-  // Har yangi barabanda o'yinchilarga 1 tadan buyum beriladi (maksimal 3 ta)
   room.players.forEach((p) => {
     if (p.items.length < 3) {
       p.items.push(Math.floor(Math.random() * 3) + 1);
@@ -51,47 +100,27 @@ function loadMagazin(room) {
 }
 
 function getPublicLobbies() {
-  const list = [];
-  for (const [id, room] of rooms.entries()) {
-    if (room.status === 'waiting' && room.isPublic) {
-      list.push({
-        roomId: id,
-        hostName: room.players[0].name
-      });
-    }
-  }
-  return list;
+  return Object.values(rooms)
+    .filter((r) => r.isPublic && r.players.length === 1 && !r.started)
+    .map((r) => ({ roomId: r.id, hostName: r.players[0].name }));
 }
 
-function broadcastLobbies() {
-  io.emit('lobbies_list', getPublicLobbies());
-}
-
-function sendGameState(room, logText = '') {
-  const liveLeft = room.magazin.filter((s) => s === 1).length;
+function broadcastState(room, log = '') {
+  const liveLeft = room.magazin.filter((x) => x === 1).length;
   const blankLeft = room.magazin.length - liveLeft;
 
-  room.players.forEach((player, idx) => {
+  room.players.forEach((p, idx) => {
     const opp = room.players[1 - idx];
-    io.to(player.id).emit('game_state', {
+    if (!opp) return;
+    io.to(p.id).emit('game_state', {
       roomId: room.id,
-      you: {
-        name: player.name,
-        hp: player.hp,
-        items: player.items,
-        cuffed: player.cuffed
-      },
-      opponent: {
-        name: opp.name,
-        hp: opp.hp,
-        itemCount: opp.items.length,
-        cuffed: opp.cuffed
-      },
+      you: { name: p.name, hp: p.hp, items: p.items, cuffed: p.cuffed },
+      opponent: { name: opp.name, hp: opp.hp, itemCount: opp.items.length, cuffed: opp.cuffed },
       isYourTurn: room.turn === idx,
       shellsLeft: room.magazin.length,
       liveLeft,
       blankLeft,
-      log: logText
+      log
     });
   });
 }
@@ -103,68 +132,47 @@ io.on('connection', (socket) => {
     socket.emit('lobbies_list', getPublicLobbies());
   });
 
-  // 1. Yangi xona yaratish (Ochiq lobbi yoki Do'st bilan 1v1)
   socket.on('create_room', ({ name, isPublic }) => {
-    const roomId = generateRoomCode();
-    const room = {
+    const roomId = generateRoomId();
+    rooms[roomId] = {
       id: roomId,
       isPublic: Boolean(isPublic),
-      status: 'waiting',
+      started: false,
       turn: 0,
       magazin: [],
-      players: [
-        { id: socket.id, name: name || "O'yinchi 1", hp: 3, items: [], cuffed: false }
-      ]
+      players: [{ id: socket.id, name: name || "O'yinchi 1", hp: 3, items: [], cuffed: false }]
     };
-    rooms.set(roomId, room);
     socket.join(roomId);
-    socket.data.roomId = roomId;
-
-    socket.emit('room_created', { roomId, isPublic: room.isPublic });
-    if (room.isPublic) broadcastLobbies();
+    socket.emit('room_created', { roomId, isPublic: Boolean(isPublic) });
+    if (isPublic) io.emit('lobbies_list', getPublicLobbies());
   });
 
-  // 2. Xonaga kod yoki havola orqali qo'shilish
   socket.on('join_room', ({ roomId, name }) => {
-    const cleanId = String(roomId || '').trim();
-    const room = rooms.get(cleanId);
+    const room = rooms[roomId];
+    if (!room) return socket.emit('error_msg', 'Bunday xona topilmadi!');
+    if (room.players.length >= 2 || room.started) return socket.emit('error_msg', "Xona to'lib bo'lgan!");
 
-    if (!room) {
-      return socket.emit('error_msg', 'Bunday xona topilmadi yoki oʻyin tugagan!');
-    }
-    if (room.status !== 'waiting' || room.players.length >= 2) {
-      return socket.emit('error_msg', 'Bu xona allaqachon toʻlgan!');
-    }
-
-    room.players.push({
-      id: socket.id,
-      name: name || "O'yinchi 2",
-      hp: 3,
-      items: [],
-      cuffed: false
-    });
-    room.status = 'playing';
+    room.players.push({ id: socket.id, name: name || "O'yinchi 2", hp: 3, items: [], cuffed: false });
+    room.started = true;
     room.turn = Math.floor(Math.random() * 2);
-    socket.join(cleanId);
-    socket.data.roomId = cleanId;
+    socket.join(roomId);
+    io.emit('lobbies_list', getPublicLobbies());
 
     loadMagazin(room);
-    broadcastLobbies();
-    sendGameState(room, `O'yin boshlandi! Birinchi yurish: ${room.players[room.turn].name}`);
+    broadcastState(room, `O'yin boshlandi! Birinchi yurish: ${room.players[room.turn].name}`);
   });
 
-  // 3. Random raqib qidirish
   socket.on('find_random', ({ name }) => {
     const cleanName = name || "O'yinchi";
-    if (waitingPlayer && waitingPlayer.id !== socket.id && io.sockets.sockets.get(waitingPlayer.id)) {
-      const p1 = waitingPlayer;
-      waitingPlayer = null;
+    if (waitingRandom && waitingRandom.id !== socket.id && io.sockets.sockets.get(waitingRandom.id)) {
+      const p1 = waitingRandom;
+      waitingRandom = null;
 
-      const roomId = generateRoomCode();
-      const room = {
+      const roomId = generateRoomId();
+      rooms[roomId] = {
         id: roomId,
         isPublic: false,
-        status: 'playing',
+        started: true,
         turn: Math.floor(Math.random() * 2),
         magazin: [],
         players: [
@@ -172,139 +180,132 @@ io.on('connection', (socket) => {
           { id: socket.id, name: cleanName, hp: 3, items: [], cuffed: false }
         ]
       };
-      rooms.set(roomId, room);
-
-      const s1 = io.sockets.sockets.get(p1.id);
-      if (s1) {
-        s1.join(roomId);
-        s1.data.roomId = roomId;
-      }
+      p1.socket.join(roomId);
       socket.join(roomId);
-      socket.data.roomId = roomId;
 
-      loadMagazin(room);
-      sendGameState(room, `Random raqib topildi! Birinchi yurish: ${room.players[room.turn].name}`);
+      loadMagazin(rooms[roomId]);
+      broadcastState(rooms[roomId], `Raqib topildi! Birinchi yurish: ${rooms[roomId].players[rooms[roomId].turn].name}`);
     } else {
-      waitingPlayer = { id: socket.id, name: cleanName };
+      waitingRandom = { id: socket.id, name: cleanName, socket };
       socket.emit('searching_random');
     }
   });
 
   socket.on('cancel_search', () => {
-    if (waitingPlayer && waitingPlayer.id === socket.id) {
-      waitingPlayer = null;
-    }
+    if (waitingRandom && waitingRandom.id === socket.id) waitingRandom = null;
   });
 
-  // 4. Buyum ishlatish
   socket.on('use_item', ({ roomId, itemIndex }) => {
-    const room = rooms.get(roomId);
-    if (!room || room.status !== 'playing') return;
+    const room = rooms[roomId];
+    if (!room || !room.started) return;
+    const pIdx = room.players.findIndex((p) => p.id === socket.id);
+    if (pIdx === -1 || room.turn !== pIdx) return;
 
-    const pIdx = room.turn;
     const player = room.players[pIdx];
     const opp = room.players[1 - pIdx];
-    if (player.id !== socket.id) return;
-
-    if (itemIndex < 0 || itemIndex >= player.items.length) return;
     const item = player.items.splice(itemIndex, 1)[0];
+    if (!item) return;
 
     if (item === 1) {
-      // Lupa: faqat ishlatgan o'yinchiga ko'rinadi
-      const topShell = room.magazin[room.magazin.length - 1];
-      socket.emit('lupa_result', { isLive: topShell === 1 });
-      sendGameState(room, `${player.name} Lupa ishlatib joriy o'qni tekshirdi 🔍`);
+      const isLive = room.magazin[room.magazin.length - 1] === 1;
+      socket.emit('lupa_result', { isLive });
+      broadcastState(room, `🔍 ${player.name} Lupa bilan keyingi o'qni tekshirdi.`);
     } else if (item === 2) {
-      // Energetik: +1 jon
-      if (player.hp < 3) player.hp += 1;
-      sendGameState(room, `${player.name} Energetik ichdi (+1 jon) ⚡`);
+      if (player.hp < 3) player.hp++;
+      broadcastState(room, `⚡ ${player.name} Energetik ichdi (+1 jon)!`);
     } else if (item === 3) {
-      // Kishan: raqib navbatini bloklash
       opp.cuffed = true;
-      sendGameState(room, `${player.name} raqibga Kishan soldi ⛓️`);
+      broadcastState(room, `⛓️ ${player.name} raqibga kishan soldi!`);
     }
   });
 
-  // 5. Otish (Raqibga yoki O'ziga)
   socket.on('shoot', ({ roomId, target }) => {
-    const room = rooms.get(roomId);
-    if (!room || room.status !== 'playing') return;
+    const room = rooms[roomId];
+    if (!room || !room.started) return;
+    const pIdx = room.players.findIndex((p) => p.id === socket.id);
+    if (pIdx === -1 || room.turn !== pIdx) return;
 
-    const pIdx = room.turn;
-    const player = room.players[pIdx];
+    const shooter = room.players[pIdx];
     const opp = room.players[1 - pIdx];
-    if (player.id !== socket.id) return;
+    const isLive = room.magazin.pop() === 1;
 
-    const shell = room.magazin.pop();
-    const isLive = shell === 1;
+    // Noyob socket.id yuboriladi — shunda har bir telefon qurolni to'g'ri tomonga qaratadi
+    io.to(roomId).emit('shot_animation', {
+      isLive,
+      target,
+      shooterId: socket.id,
+      shooterName: shooter.name
+    });
+
     let keepTurn = false;
-    let logText = '';
+    let log = '';
 
     if (target === 'opponent') {
       if (isLive) {
-        opp.hp -= 1;
-        logText = `💥 BOOM! ${player.name} raqibga haqiqiy o'q uzdi (-1 jon)!`;
+        opp.hp--;
+        log = `💥 BOOM! ${shooter.name} raqibga haqiqiy o'q uzdi (-1 jon)!`;
       } else {
-        logText = `💨 Chiq! ${player.name} raqibga bo'sh o'q otdi.`;
+        log = `💨 Chiq! ${shooter.name} raqibga bo'sh o'q otdi.`;
       }
     } else {
       if (isLive) {
-        player.hp -= 1;
-        logText = `💥 BOOM! ${player.name} o'zini otib qo'ydi (-1 jon)!`;
+        shooter.hp--;
+        log = `💥 BOOM! ${shooter.name} o'zini otib qo'ydi (-1 jon)!`;
       } else {
         keepTurn = true;
-        logText = `😎 Chiq! Bo'sh o'q! ${player.name} yana yuradi.`;
+        log = `😎 Chiq! ${shooter.name} o'ziga bo'sh o'q otdi — yana yuradi!`;
       }
     }
 
-    io.to(roomId).emit('shot_animation', { isLive, target, shooterName: player.name });
-
-    // G'olibni tekshirish
-    if (player.hp <= 0 || opp.hp <= 0) {
-      room.status = 'finished';
-      const winner = player.hp > 0 ? player : opp;
-      sendGameState(room, logText);
-      io.to(roomId).emit('game_over', { winnerName: winner.name });
-      rooms.delete(roomId);
+    if (shooter.hp <= 0 || opp.hp <= 0) {
+      const winner = shooter.hp > 0 ? shooter.name : opp.name;
+      broadcastState(room, log);
+      io.to(roomId).emit('game_over', { winnerName: winner });
+      delete rooms[roomId];
       return;
     }
 
-    // Navbatni almashtirish va kishanni tekshirish
     if (!keepTurn) {
-      const nextIdx = 1 - pIdx;
-      if (room.players[nextIdx].cuffed) {
-        room.players[nextIdx].cuffed = false;
-        logText += ` (${room.players[nextIdx].name} kishanda, navbat yana ${player.name}da!)`;
+      if (opp.cuffed) {
+        opp.cuffed = false;
+        log += ` (${opp.name} kishanda, yana ${shooter.name} yuradi!)`;
       } else {
-        room.turn = nextIdx;
+        room.turn = 1 - pIdx;
       }
     }
 
-    // Agar baraban bo'shagan bo'lsa, yangi o'qlar solish
     if (room.magazin.length === 0) {
       loadMagazin(room);
-      logText += ' | 🔄 Yangi baraban toʻldirildi!';
+      log += ' | 🔄 Yangi baraban oʻqlandi!';
     }
 
-    sendGameState(room, logText);
+    broadcastState(room, log);
   });
 
-  // 6. Uzilib qolganda tozalash
   socket.on('disconnect', () => {
-    if (waitingPlayer && waitingPlayer.id === socket.id) {
-      waitingPlayer = null;
-    }
-    const roomId = socket.data.roomId;
-    if (roomId && rooms.has(roomId)) {
-      const room = rooms.get(roomId);
-      socket.to(roomId).emit('opponent_left', "Raqib o'yindan chiqib ketdi!");
-      rooms.delete(roomId);
-      if (room.isPublic) broadcastLobbies();
+    if (waitingRandom && waitingRandom.id === socket.id) waitingRandom = null;
+    for (const [id, room] of Object.entries(rooms)) {
+      const idx = room.players.findIndex((p) => p.id === socket.id);
+      if (idx !== -1) {
+        const other = room.players[1 - idx];
+        if (other) io.to(other.id).emit('opponent_left', "Raqib o'yindan chiqib ketdi.");
+        delete rooms[id];
+        io.emit('lobbies_list', getPublicLobbies());
+      }
     }
   });
 });
 
 const PORT = process.env.PORT || 3000;
-server.listen(PORT, () => {
+server.listen(PORT, async () => {
   console.log(`Server ${PORT}-portda ishga tushdi`);
+  if (BOT_TOKEN) {
+    try {
+      const res = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/setWebhook?url=${APP_URL}/webhook`);
+      const data = await res.json();
+      console.log('Webhook holati:', data.description);
+    } catch (e) {
+      console.error('Webhook ulashda xato:', e.message);
+    }
+  }
 });
