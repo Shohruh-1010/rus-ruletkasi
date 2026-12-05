@@ -25,18 +25,15 @@
       overflow: hidden; position: relative;
     }
 
-    /* 3D Canvas fonda */
     #scene-canvas {
       position: fixed; inset: 0; width: 100%; height: 100%; z-index: 1; display: block;
     }
 
-    /* Ekran qizarishi / ko'karishi effekti */
     #screen-flash {
       position: fixed; inset: 0; pointer-events: none; z-index: 5;
       opacity: 0; transition: opacity 0.35s ease;
     }
 
-    /* UI qatlami */
     .ui-layer {
       position: relative; z-index: 10; width: 100%; height: 100%;
       display: flex; flex-direction: column; justify-content: space-between;
@@ -45,7 +42,6 @@
     .interactive { pointer-events: auto; }
     .hidden { display: none !important; }
 
-    /* Menyu va kutish oynalari */
     .center-wrap {
       margin: auto; width: 100%; max-width: 410px;
       max-height: 92vh; overflow-y: auto;
@@ -70,7 +66,6 @@
       background: rgba(0, 0, 0, 0.5); color: var(--text); font-size: 15px; text-align: center;
     }
 
-    /* ================= 3D O'YIN HUD (CHAP VA O'NG YURAKCHALAR) ================= */
     .hud-top {
       display: flex; justify-content: space-between; align-items: flex-start; gap: 6px;
     }
@@ -94,7 +89,6 @@
     .hp-panel.right .hearts-row { justify-content: flex-end; }
     .heart-icon { display: inline-block; transition: transform 0.2s, opacity 0.2s; }
 
-    /* Jon ketganda yurakcha yonib-o'chish animatsiyasi */
     @keyframes heartBlinkOut {
       0%, 100% { opacity: 1; transform: scale(1.35); filter: drop-shadow(0 0 8px #ff4d4f); }
       25%, 75% { opacity: 0.1; transform: scale(0.85); }
@@ -104,7 +98,6 @@
       animation: heartBlinkOut 0.85s ease-in-out;
     }
 
-    /* Tepa o'rtadagi o'qlar va tugmalar */
     .hud-center-top {
       display: flex; flex-direction: column; align-items: center; gap: 6px;
     }
@@ -121,7 +114,6 @@
       font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center;
     }
 
-    /* Pastki boshqaruv paneli */
     .hud-bottom {
       width: 100%; max-width: 440px; margin: 0 auto;
     }
@@ -164,7 +156,6 @@
     }
     .lobby-item:last-child { border-bottom: none; }
 
-    /* Modal */
     .modal-bg {
       position: fixed; inset: 0; background: rgba(0,0,0,0.8); z-index: 50;
       display: flex; align-items: center; justify-content: center; padding: 16px;
@@ -224,9 +215,7 @@
 
     <!-- 3. 3D O'YIN HUD -->
     <div id="game-screen" class="hidden" style="height: 100%; display: flex; flex-direction: column; justify-content: space-between;">
-      <!-- TEPA PANEL: CHAPDA RAQIB JONI, O'NGDA MENING JONIM -->
       <div class="hud-top interactive">
-        <!-- Chap tomon tepada: Raqib -->
         <div class="hp-panel left" id="opp-panel">
           <div class="hud-name">
             <span id="opp-name">Raqib</span>
@@ -237,7 +226,6 @@
           </div>
         </div>
 
-        <!-- O'rtada: O'qlar soni va ovoz/yordam -->
         <div class="hud-center-top">
           <div class="ammo-pill">
             <span style="color: var(--red);">🔴 <span id="live-count">0</span></span>
@@ -250,7 +238,6 @@
           </div>
         </div>
 
-        <!-- O'ng tomon tepada: Mening jonim -->
         <div class="hp-panel right" id="you-panel">
           <div class="hud-name">
             <span id="you-cuff" class="cuff-tag hidden">⛓️</span>
@@ -262,7 +249,6 @@
         </div>
       </div>
 
-      <!-- PASTKI PANEL: LOG, BUYUMLAR VA OTISH TUGMALARI -->
       <div class="hud-bottom interactive">
         <div class="log-banner" id="game-log">O'yin boshlanmoqda...</div>
 
@@ -311,7 +297,6 @@
     let soundEnabled = true;
     let aiMode = false;
     let aiState = null;
-    let myServerName = playerName;
     let prevYouHp = 3;
     let prevOppHp = 3;
 
@@ -322,7 +307,6 @@
     let screenShake = 0;
     let oppRecoil = 0;
 
-    // Qurolning maqsadli pozitsiya va burchaklari
     const gunTargetPos = new THREE.Vector3(0, 0.08, 0.25);
     const gunTargetRot = new THREE.Euler(0, 0.42, 0);
 
@@ -341,7 +325,6 @@
       renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
       renderer.shadowMap.enabled = true;
 
-      // Yoritish (Stol ustidagi drama spotlight)
       const ambient = new THREE.AmbientLight(0x283548, 0.9);
       scene.add(ambient);
 
@@ -356,7 +339,6 @@
       rimLight.position.set(-2.2, 1.8, -3.2);
       scene.add(rimLight);
 
-      // Stol (Yog'och textura ko'rinishida)
       const tableGeo = new THREE.BoxGeometry(3.2, 0.14, 2.2);
       const tableMat = new THREE.MeshStandardMaterial({ color: 0x2b1d14, roughness: 0.75, metalness: 0.1 });
       const table = new THREE.Mesh(tableGeo, tableMat);
@@ -364,7 +346,6 @@
       table.receiveShadow = true;
       scene.add(table);
 
-      // Stol oyoqlari
       const legGeo = new THREE.BoxGeometry(0.14, 1.4, 0.14);
       [[-1.4, -0.77, 0.6], [1.4, -0.77, 0.6], [-1.4, -0.77, -1.2], [1.4, -0.77, -1.2]].forEach(([x, y, z]) => {
         const leg = new THREE.Mesh(legGeo, tableMat);
@@ -372,27 +353,23 @@
         scene.add(leg);
       });
 
-      // Qarshida o'tirgan 3D Odam (Raqib / Diler)
       opponentGroup = new THREE.Group();
       opponentGroup.position.set(0, 0.0, -1.75);
 
       const coatMat = new THREE.MeshStandardMaterial({ color: 0x181f2a, roughness: 0.8 });
       const skinMat = new THREE.MeshStandardMaterial({ color: 0xd8a48f, roughness: 0.6 });
 
-      // Gavda va yelkalar
       const torso = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.88, 0.46), coatMat);
       torso.position.set(0, 0.44, 0);
       torso.castShadow = true;
       opponentGroup.add(torso);
 
-      // Bosh
       oppHead = new THREE.Group();
       oppHead.position.set(0, 1.12, 0.04);
       const headMesh = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.46, 0.42), skinMat);
       headMesh.castShadow = true;
       oppHead.add(headMesh);
 
-      // Soch / Qalpoq
       const hair = new THREE.Mesh(
         new THREE.BoxGeometry(0.45, 0.14, 0.45),
         new THREE.MeshStandardMaterial({ color: 0x111318, roughness: 0.9 })
@@ -400,7 +377,6 @@
       hair.position.set(0, 0.22, 0);
       oppHead.add(hair);
 
-      // Ko'zlar (nazar tashlab turadi)
       const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff4d4f });
       oppLeftEye = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.04, 0.03), eyeMat);
       oppLeftEye.position.set(-0.1, 0.04, 0.21);
@@ -410,7 +386,6 @@
 
       opponentGroup.add(oppHead);
 
-      // Qo'llar stol ustida
       const armGeo = new THREE.BoxGeometry(0.16, 0.16, 0.55);
       const leftArm = new THREE.Mesh(armGeo, coatMat);
       leftArm.position.set(-0.46, 0.1, 0.35);
@@ -420,28 +395,23 @@
 
       scene.add(opponentGroup);
 
-      // 3D Miltiq (Shotgun)
       gunGroup = new THREE.Group();
       const woodMat = new THREE.MeshStandardMaterial({ color: 0x5c3419, roughness: 0.6 });
       const metalMat = new THREE.MeshStandardMaterial({ color: 0x2d3540, metalness: 0.85, roughness: 0.25 });
 
-      // Qo'ndoq (Stock)
       const stock = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.13, 0.42), woodMat);
       stock.position.set(0, -0.02, 0.36);
       gunGroup.add(stock);
 
-      // Korpus (Receiver)
       const receiver = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.11, 0.34), metalMat);
       receiver.position.set(0, 0.02, 0.02);
       gunGroup.add(receiver);
 
-      // Uzun stvol (Barrel - oldinga -Z tomonga qaraydi)
       const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.028, 0.72, 16), metalMat);
       barrel.rotation.x = Math.PI / 2;
       barrel.position.set(0, 0.05, -0.48);
       gunGroup.add(barrel);
 
-      // Pastki trubka va pompa
       const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.55, 14), metalMat);
       tube.rotation.x = Math.PI / 2;
       tube.position.set(0, 0.0, -0.4);
@@ -452,7 +422,6 @@
       pump.position.set(0, 0.0, -0.36);
       gunGroup.add(pump);
 
-      // Stvol uchidagi olovli chaqnash (Muzzle Flash)
       const flashMat = new THREE.MeshBasicMaterial({ color: 0xffaa00, transparent: true, opacity: 0 });
       muzzleMesh = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.45, 12), flashMat);
       muzzleMesh.rotation.x = -Math.PI / 2;
@@ -467,7 +436,6 @@
       gunGroup.rotation.copy(gunTargetRot);
       scene.add(gunGroup);
 
-      // Lupa ishlatilganda ko'rinadigan 3D patron
       const shellGeo = new THREE.CylinderGeometry(0.04, 0.04, 0.18, 16);
       const shellMat = new THREE.MeshStandardMaterial({ color: 0xff4d4f, emissive: 0xff2222, emissiveIntensity: 0.7 });
       peekShellMesh = new THREE.Mesh(shellGeo, shellMat);
@@ -503,21 +471,17 @@
       }
     }
 
-    // 3D Otish sahnasi animatsiyasi
     function play3DShotSequence(aimAtOpponent, isLive, victimIsOpp, victimIsMe) {
       peekShellMesh.visible = false;
 
       if (aimAtOpponent) {
-        // Qurol qarshidagi odamga qaratiladi
         gunTargetPos.set(0, 0.62, -0.15);
         gunTargetRot.set(0.06, 0, 0);
       } else {
-        // Qurol o'yinchining o'ziga (kameraga) qaratiladi
         gunTargetPos.set(0, 0.68, 1.05);
         gunTargetRot.set(-0.08, Math.PI, 0);
       }
 
-      // 650 ms nishonga olgandan keyin o'q uziladi
       setTimeout(() => {
         playSound(isLive);
         if (tg?.HapticFeedback) {
@@ -526,11 +490,10 @@
 
         const flashEl = document.getElementById('screen-flash');
         if (isLive) {
-          // Haqiqiy o'q chaqnashi
           muzzleMesh.material.opacity = 0.95;
           muzzleLight.intensity = 6;
           screenShake = 0.25;
-          gunGroup.position.z += aimAtOpponent ? 0.22 : -0.22; // Tepish (recoil)
+          gunGroup.position.z += aimAtOpponent ? 0.22 : -0.22;
 
           if (victimIsOpp) {
             oppRecoil = 1.0;
@@ -541,7 +504,6 @@
             flashEl.style.opacity = '1';
           }
         } else {
-          // Bo'sh o'q ("Chiq!")
           spawnHitParticles(
             aimAtOpponent ? new THREE.Vector3(0, 0.65, -0.95) : new THREE.Vector3(0, 0.65, 1.55),
             0x58a6ff
@@ -556,7 +518,6 @@
           flashEl.style.opacity = '0';
         }, 320);
 
-        // 900 ms dan keyin qurol yana stol o'rtasiga qaytadi
         setTimeout(() => {
           gunTargetPos.set(0, 0.08, 0.25);
           gunTargetRot.set(0, 0.42, 0);
@@ -568,7 +529,6 @@
       requestAnimationFrame(animate3D);
       const t = performance.now() * 0.002;
 
-      // Raqib nafas olishi va o'q tekkanda orqaga silkinishi
       if (opponentGroup) {
         oppHead.position.y = 1.12 + Math.sin(t * 1.4) * 0.015;
         oppHead.rotation.y = Math.sin(t * 0.8) * 0.08;
@@ -582,7 +542,6 @@
         }
       }
 
-      // Qurol harakatini silliq yaqinlashtirish
       if (gunGroup) {
         gunGroup.position.lerp(gunTargetPos, 0.14);
         gunGroup.rotation.x += (gunTargetRot.x - gunGroup.rotation.x) * 0.14;
@@ -590,13 +549,11 @@
         gunGroup.rotation.z += (gunTargetRot.z - gunGroup.rotation.z) * 0.14;
       }
 
-      // Lupa 3D patron aylanishi
       if (peekShellMesh && peekShellMesh.visible) {
         peekShellMesh.rotation.y += 0.05;
         peekShellMesh.rotation.z = 0.4;
       }
 
-      // Uchqunlar fizikasi
       for (let i = particles.length - 1; i >= 0; i--) {
         const p = particles[i];
         p.mesh.position.add(p.vel);
@@ -609,7 +566,6 @@
         }
       }
 
-      // Kamera silkinishi
       if (screenShake > 0.005) {
         camera.position.x = (Math.random() - 0.5) * screenShake;
         camera.position.y = 1.48 + (Math.random() - 0.5) * screenShake;
@@ -624,7 +580,7 @@
 
     init3D();
 
-    // ================= YURAKCHALAR (YONIB-O'CHIB KAMAYISH) =================
+    // ================= YURAKCHALAR =================
     function updateHeartsUI(containerId, newHp, oldHp) {
       const container = document.getElementById(containerId);
       let html = '';
@@ -632,7 +588,6 @@
         if (i < newHp) {
           html += `<span class="heart-icon">❤️</span>`;
         } else if (i >= newHp && i < oldHp) {
-          // Hozirgina yo'qolgan yurakcha: avval yonib-o'chadi, keyin qora yurakka aylanadi
           html += `<span class="heart-icon heart-dying" data-lost="1">❤️</span>`;
         } else {
           html += `<span class="heart-icon">🖤</span>`;
@@ -640,7 +595,6 @@
       }
       container.innerHTML = html;
 
-      // 850 ms yonib-o'chgandan keyin so'ndirish
       setTimeout(() => {
         container.querySelectorAll('[data-lost="1"]').forEach((el) => {
           el.classList.remove('heart-dying');
@@ -649,7 +603,6 @@
       }, 850);
     }
 
-    // ================= OVOZ VA YORDAM =================
     function toggleSound() {
       soundEnabled = !soundEnabled;
       document.getElementById('sound-btn').textContent = soundEnabled ? '🔊' : '🔇';
@@ -731,7 +684,6 @@
 
     function renderGameUI(state) {
       isMyTurn = state.isYourTurn;
-      myServerName = state.you.name;
       showScreen('game-screen');
 
       document.getElementById('you-panel').classList.toggle('active-glow', isMyTurn);
@@ -740,7 +692,6 @@
       document.getElementById('you-name').textContent = state.you.name;
       document.getElementById('opp-name').textContent = state.opponent.name;
 
-      // Yurakchalarni yangilash va kamayganini yonib-o'chirish
       updateHeartsUI('you-hearts', state.you.hp, prevYouHp);
       updateHeartsUI('opp-hearts', state.opponent.hp, prevOppHp);
       prevYouHp = state.you.hp;
@@ -812,8 +763,9 @@
         : '🔍 LUPA: Hozirgi oʻq — 🔵 BOʻSH!';
     });
 
-    socket.on('shot_animation', ({ isLive, target, shooterName }) => {
-      const iAmShooter = shooterName === myServerName;
+    // socket.id orqali qurol faqat otgan odamning ekranida o'ziga, raqibida esa unga qaraydi
+    socket.on('shot_animation', ({ isLive, target, shooterId }) => {
+      const iAmShooter = shooterId === socket.id;
       const aimAtOpp = iAmShooter ? (target === 'opponent') : (target === 'self');
       const victimIsOpp = iAmShooter ? (target === 'opponent' && isLive) : (target === 'self' && isLive);
       const victimIsMe = iAmShooter ? (target === 'self' && isLive) : (target === 'opponent' && isLive);
@@ -822,7 +774,6 @@
 
     socket.on('game_state', (state) => {
       currentRoomId = state.roomId;
-      // Agar birinchi kirish bo'lsa prevHp ni sinxronlash
       if (state.you.hp === 3 && state.opponent.hp === 3 && prevYouHp !== 3) {
         prevYouHp = 3; prevOppHp = 3;
       }
@@ -974,7 +925,6 @@
       const shootSelf = known !== null ? !known : blankLeft > liveLeft;
       const isLive = aiState.magazin.pop() === 1;
 
-      // AI o'ziga otsa qurolni o'ziga (aimAtOpponent = true), senga otsa kameraga qaratadi
       play3DShotSequence(shootSelf, isLive, shootSelf && isLive, !shootSelf && isLive);
 
       setTimeout(() => {
