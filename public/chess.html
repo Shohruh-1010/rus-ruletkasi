@@ -275,7 +275,9 @@
 
     const socket = io();
     const BOT_USERNAME = 'uz_game_hub_bot';
-    const playerName = tg?.initDataUnsafe?.user?.first_name || 'Oʻyinchi_' + Math.floor(Math.random() * 999);
+    const tgUser = tg?.initDataUnsafe?.user;
+    const playerName = tgUser?.first_name || 'Oʻyinchi_' + Math.floor(Math.random() * 999);
+    const playerUserId = tgUser?.id || null;
     document.getElementById('player-name').textContent = playerName;
 
     const SKINS = [
@@ -344,7 +346,7 @@
 
     const urlRoom = new URLSearchParams(window.location.search).get('room');
     if (urlRoom) {
-      socket.emit('chess_join_room', { roomId: urlRoom, name: playerName });
+      socket.emit('chess_join_room', { roomId: urlRoom, name: playerName, userId: playerUserId });
     }
 
     function showScreen(id) {
@@ -621,14 +623,14 @@
       setupMatch(`🤖 ${lvl}`, 'w', '🟢 Sening navbating (Oqlar)!');
     }
 
-    function findRandom() { aiMode = false; socket.emit('chess_find_random', { name: playerName }); }
-    function createRoom(isPublic) { aiMode = false; socket.emit('chess_create_room', { name: playerName, isPublic }); }
+    function findRandom() { aiMode = false; socket.emit('chess_find_random', { name: playerName, userId: playerUserId }); }
+    function createRoom(isPublic) { aiMode = false; socket.emit('chess_create_room', { name: playerName, isPublic, userId: playerUserId }); }
 
     function joinByCode() {
       const code = document.getElementById('join-code').value.trim();
       if (code.length === 4) {
         aiMode = false;
-        socket.emit('chess_join_room', { roomId: code, name: playerName });
+        socket.emit('chess_join_room', { roomId: code, name: playerName, userId: playerUserId });
       }
     }
 
@@ -664,7 +666,7 @@
         <div class="lobby-item">
           <span>♟️ <strong>${r.hostName}</strong> (Kod: ${r.roomId})</span>
           <button class="back-btn" style="background:var(--green); color:#000;"
-            onclick="aiMode=false; socket.emit('chess_join_room', { roomId: '${r.roomId}', name: playerName })">Kirish</button>
+            onclick="aiMode=false; socket.emit('chess_join_room', { roomId: '${r.roomId}', name: playerName, userId: playerUserId })">Kirish</button>
         </div>
       `).join('');
     });
