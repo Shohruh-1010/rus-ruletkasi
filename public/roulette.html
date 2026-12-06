@@ -42,7 +42,6 @@
     .interactive { pointer-events: auto; }
     .hidden { display: none !important; }
 
-    /* O'yinlar orasida almashish paneli */
     .hub-nav {
       display: flex; justify-content: space-between; align-items: center;
       margin-bottom: 10px;
@@ -310,7 +309,9 @@
     if (tg) { tg.ready(); tg.expand(); }
 
     const socket = io();
-    const playerName = tg?.initDataUnsafe?.user?.first_name || 'Oʻyinchi_' + Math.floor(Math.random() * 999);
+    const tgUser = tg?.initDataUnsafe?.user;
+    const playerName = tgUser?.first_name || 'Oʻyinchi_' + Math.floor(Math.random() * 999);
+    const playerUserId = tgUser?.id || null;
     document.getElementById('player-name-display').textContent = playerName;
     const BOT_USERNAME = 'uz_game_hub_bot';
 
@@ -654,7 +655,7 @@
     const urlRoom = new URLSearchParams(window.location.search).get('room');
     const startParam = tg?.initDataUnsafe?.start_param || '';
     const inviteCode = urlRoom || (startParam.startsWith('room_') ? startParam.replace('room_', '') : '');
-    if (inviteCode) socket.emit('join_room', { roomId: inviteCode, name: playerName });
+    if (inviteCode) socket.emit('join_room', { roomId: inviteCode, name: playerName, userId: playerUserId });
 
     function showScreen(id) {
       ['menu-screen', 'wait-screen', 'game-screen'].forEach((s) => {
@@ -662,14 +663,14 @@
       });
     }
 
-    function findRandom() { aiMode = false; socket.emit('find_random', { name: playerName }); }
-    function createRoom(isPublic) { aiMode = false; socket.emit('create_room', { name: playerName, isPublic }); }
+    function findRandom() { aiMode = false; socket.emit('find_random', { name: playerName, userId: playerUserId }); }
+    function createRoom(isPublic) { aiMode = false; socket.emit('create_room', { name: playerName, isPublic, userId: playerUserId }); }
 
     function joinByCode() {
       const code = document.getElementById('join-code-input').value.trim();
       if (code.length === 4) {
         aiMode = false;
-        socket.emit('join_room', { roomId: code, name: playerName });
+        socket.emit('join_room', { roomId: code, name: playerName, userId: playerUserId });
       }
     }
 
@@ -754,7 +755,7 @@
         <div class="lobby-item">
           <span>👤 <strong>${r.hostName}</strong> (Kod: ${r.roomId})</span>
           <button class="item-slot" style="padding: 5px 12px; background: var(--green); color: #000;"
-            onclick="aiMode=false; socket.emit('join_room', { roomId: '${r.roomId}', name: playerName })">Kirish</button>
+            onclick="aiMode=false; socket.emit('join_room', { roomId: '${r.roomId}', name: playerName, userId: playerUserId })">Kirish</button>
         </div>
       `).join('');
     });
