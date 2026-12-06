@@ -1,0 +1,979 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Taktik Rus Ruletkasi 3D</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    :root {
+      --bg: #070a0f;
+      --glass: rgba(16, 22, 31, 0.82);
+      --border: rgba(255, 255, 255, 0.12);
+      --text: #f0f6fc;
+      --muted: #9aa4b2;
+      --red: #ff4d4f;
+      --green: #3fb950;
+      --blue: #58a6ff;
+      --gold: #e3b341;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; user-select: none; }
+    body {
+      background: var(--bg); color: var(--text); width: 100vw; height: 100vh;
+      overflow: hidden; position: relative;
+    }
+
+    #scene-canvas {
+      position: fixed; inset: 0; width: 100%; height: 100%; z-index: 1; display: block;
+    }
+
+    #screen-flash {
+      position: fixed; inset: 0; pointer-events: none; z-index: 5;
+      opacity: 0; transition: opacity 0.35s ease;
+    }
+
+    .ui-layer {
+      position: relative; z-index: 10; width: 100%; height: 100%;
+      display: flex; flex-direction: column; justify-content: space-between;
+      padding: 12px; pointer-events: none;
+    }
+    .interactive { pointer-events: auto; }
+    .hidden { display: none !important; }
+
+    /* O'yinlar orasida almashish paneli */
+    .hub-nav {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 10px;
+    }
+    .nav-pill {
+      background: var(--glass); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+      border: 1px solid var(--border); color: var(--text);
+      padding: 7px 12px; border-radius: 10px; font-size: 12px; font-weight: 700;
+      cursor: pointer; transition: transform 0.1s;
+    }
+    .nav-pill:active { transform: scale(0.95); }
+    .nav-pill.switch-chess {
+      border-color: rgba(227, 179, 65, 0.5); color: var(--gold);
+    }
+
+    .center-wrap {
+      margin: auto; width: 100%; max-width: 410px;
+      max-height: 92vh; overflow-y: auto;
+    }
+    .glass-card {
+      background: var(--glass); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--border); border-radius: 16px; padding: 14px; margin-bottom: 10px;
+    }
+    .btn {
+      width: 100%; padding: 13px; border: none; border-radius: 11px; font-size: 14px;
+      font-weight: 700; cursor: pointer; color: #fff; margin-bottom: 8px; transition: transform 0.1s;
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn-primary { background: var(--blue); color: #070a0f; }
+    .btn-success { background: var(--green); color: #070a0f; }
+    .btn-gold { background: var(--gold); color: #070a0f; }
+    .btn-secondary { background: rgba(255, 255, 255, 0.08); border: 1px solid var(--border); }
+    .row { display: flex; gap: 8px; }
+    input[type="text"] {
+      width: 100%; padding: 11px; border-radius: 10px; border: 1px solid var(--border);
+      background: rgba(0, 0, 0, 0.5); color: var(--text); font-size: 15px; text-align: center;
+    }
+
+    .hud-top {
+      display: flex; justify-content: space-between; align-items: flex-start; gap: 6px;
+    }
+    .hp-panel {
+      background: var(--glass); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+      border: 1px solid var(--border); border-radius: 13px; padding: 8px 11px; min-width: 118px;
+    }
+    .hp-panel.left { text-align: left; }
+    .hp-panel.right { text-align: right; }
+    .hp-panel.active-glow { border-color: rgba(63, 185, 80, 0.7); box-shadow: 0 0 14px rgba(63, 185, 80, 0.25); }
+    .hp-panel.danger-glow { border-color: rgba(255, 77, 79, 0.7); box-shadow: 0 0 14px rgba(255, 77, 79, 0.25); }
+
+    .hud-name { font-size: 12px; font-weight: 800; color: var(--text); margin-bottom: 4px; display: flex; align-items: center; gap: 4px; }
+    .hp-panel.right .hud-name { justify-content: flex-end; }
+    .cuff-tag {
+      font-size: 9px; padding: 1px 5px; border-radius: 4px;
+      background: rgba(227, 179, 65, 0.25); color: var(--gold); border: 1px solid var(--gold);
+    }
+
+    .hearts-row { display: flex; gap: 4px; font-size: 17px; }
+    .hp-panel.right .hearts-row { justify-content: flex-end; }
+    .heart-icon { display: inline-block; transition: transform 0.2s, opacity 0.2s; }
+
+    @keyframes heartBlinkOut {
+      0%, 100% { opacity: 1; transform: scale(1.35); filter: drop-shadow(0 0 8px #ff4d4f); }
+      25%, 75% { opacity: 0.1; transform: scale(0.85); }
+      50% { opacity: 1; transform: scale(1.4); filter: drop-shadow(0 0 12px #ffffff); }
+    }
+    .heart-dying {
+      animation: heartBlinkOut 0.85s ease-in-out;
+    }
+
+    .hud-center-top {
+      display: flex; flex-direction: column; align-items: center; gap: 6px;
+    }
+    .ammo-pill {
+      background: var(--glass); backdrop-filter: blur(10px);
+      border: 1px solid var(--border); border-radius: 20px;
+      padding: 5px 11px; font-size: 12px; font-weight: 800;
+      display: flex; gap: 8px; align-items: center;
+    }
+    .mini-btns { display: flex; gap: 5px; }
+    .circle-btn {
+      width: 30px; height: 30px; border-radius: 50%; background: var(--glass);
+      border: 1px solid var(--border); color: var(--text); font-size: 13px;
+      font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center;
+    }
+
+    .hud-bottom {
+      width: 100%; max-width: 440px; margin: 0 auto;
+    }
+    .log-banner {
+      background: rgba(10, 14, 20, 0.85); backdrop-filter: blur(8px);
+      border: 1px solid var(--border); border-radius: 10px;
+      padding: 8px 10px; text-align: center; font-size: 12.5px; font-weight: 700;
+      color: var(--gold); margin-bottom: 8px; min-height: 36px;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .items-bar {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 8px;
+    }
+    .item-slot {
+      background: var(--glass); backdrop-filter: blur(8px);
+      border: 1px solid var(--border); border-radius: 10px; padding: 7px 4px;
+      color: var(--text); font-size: 11px; font-weight: 700; text-align: center; cursor: pointer;
+    }
+    .item-slot:disabled { opacity: 0.45; cursor: not-allowed; }
+    .item-empty {
+      background: rgba(10, 14, 20, 0.45); border: 1px dashed rgba(255,255,255,0.12);
+      border-radius: 10px; padding: 7px 4px; font-size: 10px; color: var(--muted); text-align: center;
+    }
+
+    .action-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .shoot-btn {
+      padding: 12px 6px; border-radius: 12px; border: 1px solid transparent;
+      cursor: pointer; text-align: center; backdrop-filter: blur(10px); transition: transform 0.1s;
+    }
+    .shoot-btn:active:not(:disabled) { transform: scale(0.96); }
+    .shoot-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+    .btn-opp { background: rgba(255, 77, 79, 0.22); border-color: rgba(255, 77, 79, 0.65); color: #ff7875; }
+    .btn-self { background: rgba(63, 185, 80, 0.22); border-color: rgba(63, 185, 80, 0.65); color: #7ee787; }
+    .shoot-main { display: block; font-size: 13px; font-weight: 800; }
+    .shoot-hint { display: block; font-size: 10px; color: #c9d1d9; margin-top: 2px; }
+
+    .lobby-item {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 13px;
+    }
+    .lobby-item:last-child { border-bottom: none; }
+
+    .modal-bg {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.8); z-index: 50;
+      display: flex; align-items: center; justify-content: center; padding: 16px;
+    }
+    .modal-card {
+      background: #131922; border: 1px solid var(--border); border-radius: 16px;
+      padding: 18px; width: 100%; max-width: 390px; font-size: 13px; line-height: 1.5;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="scene-canvas"></canvas>
+  <div id="screen-flash"></div>
+
+  <div class="ui-layer">
+    <!-- 1. ASOSIY MENYU -->
+    <div id="menu-screen" class="center-wrap interactive">
+      <div class="hub-nav">
+        <button class="nav-pill" onclick="window.location.href='/'">‹ Menyu</button>
+        <button class="nav-pill switch-chess" onclick="window.location.href='/chess.html'">♟️ Shaxmatga oʻtish</button>
+      </div>
+
+      <div class="glass-card" style="text-align: center;">
+        <h2 style="font-size: 19px; letter-spacing: 0.5px; margin-bottom: 4px;">🔫 RUS RULETKASI 3D</h2>
+        <p style="font-size: 12px; color: var(--muted); margin-bottom: 12px;">
+          Salom, <strong id="player-name-display" style="color: var(--text);">O'yinchi</strong>! Rejimni tanla:
+        </p>
+        <button class="btn btn-primary" onclick="findRandom()">🎲 Random raqib (1v1 PvP)</button>
+        <div class="row">
+          <button class="btn btn-success" onclick="createRoom(false)">🔒 Do'st bilan 1v1</button>
+          <button class="btn btn-secondary" onclick="createRoom(true)">🌐 Ochiq xona</button>
+        </div>
+        <button class="btn btn-gold" style="margin-bottom: 0;" onclick="startAI()">🤖 AI Diler bilan o'ynash (3D)</button>
+      </div>
+
+      <div class="glass-card">
+        <div class="row">
+          <input type="text" id="join-code-input" maxlength="4" placeholder="4 xonali xona kodi" />
+          <button class="btn btn-primary" style="width: 100px; margin-bottom: 0;" onclick="joinByCode()">Kirish</button>
+        </div>
+      </div>
+
+      <div class="glass-card">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+          <span style="font-size: 12px; font-weight: 700;">📋 Ochiq lobbi xonalar</span>
+          <button class="item-slot" style="padding: 4px 10px;" onclick="socket.emit('get_lobbies')">Yangilash</button>
+        </div>
+        <div id="lobbies-container" style="font-size: 12px; color: var(--muted);">Hozircha ochiq xonalar yo'q...</div>
+      </div>
+    </div>
+
+    <!-- 2. KUTISH EKRANI -->
+    <div id="wait-screen" class="center-wrap interactive hidden">
+      <div class="glass-card" style="text-align: center;">
+        <h3 id="wait-title" style="margin-bottom: 6px;">Raqib kutilmoqda...</h3>
+        <p id="wait-code-box" style="font-size: 28px; font-weight: 800; color: var(--blue); margin: 10px 0;"></p>
+        <p id="wait-desc" style="font-size: 12px; color: var(--muted); margin-bottom: 14px;"></p>
+        <button id="share-btn" class="btn btn-success hidden" onclick="shareInvite()">📤 Do'stga Telegramda yuborish</button>
+        <button class="btn btn-secondary" style="margin-bottom: 0;" onclick="cancelWait()">Bekor qilish</button>
+      </div>
+    </div>
+
+    <!-- 3. 3D O'YIN HUD -->
+    <div id="game-screen" class="hidden" style="height: 100%; display: flex; flex-direction: column; justify-content: space-between;">
+      <div class="hud-top interactive">
+        <div class="hp-panel left" id="opp-panel">
+          <div class="hud-name">
+            <span id="opp-name">Raqib</span>
+            <span id="opp-cuff" class="cuff-tag hidden">⛓️</span>
+          </div>
+          <div class="hearts-row" id="opp-hearts">
+            <span class="heart-icon">❤️</span><span class="heart-icon">❤️</span><span class="heart-icon">❤️</span>
+          </div>
+        </div>
+
+        <div class="hud-center-top">
+          <div class="ammo-pill">
+            <span style="color: var(--red);">🔴 <span id="live-count">0</span></span>
+            <span style="color: var(--muted);">|</span>
+            <span style="color: var(--blue);">🔵 <span id="blank-count">0</span></span>
+          </div>
+          <div class="mini-btns">
+            <button class="circle-btn" onclick="window.location.href='/'" title="Asosiy menyu">🏠</button>
+            <button class="circle-btn" id="sound-btn" onclick="toggleSound()">🔊</button>
+            <button class="circle-btn" onclick="openHelp()">?</button>
+          </div>
+        </div>
+
+        <div class="hp-panel right" id="you-panel">
+          <div class="hud-name">
+            <span id="you-cuff" class="cuff-tag hidden">⛓️</span>
+            <span id="you-name">Sen</span>
+          </div>
+          <div class="hearts-row" id="you-hearts">
+            <span class="heart-icon">❤️</span><span class="heart-icon">❤️</span><span class="heart-icon">❤️</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="hud-bottom interactive">
+        <div class="log-banner" id="game-log">O'yin boshlanmoqda...</div>
+
+        <div class="items-bar" id="you-items"></div>
+
+        <div class="action-grid">
+          <button id="btn-shoot-opp" class="shoot-btn btn-opp" onclick="shoot('opponent')">
+            <span class="shoot-main">🎯 UNGA OTISH</span>
+            <span class="shoot-hint">Navbat raqibga o'tadi</span>
+          </button>
+          <button id="btn-shoot-self" class="shoot-btn btn-self" onclick="shoot('self')">
+            <span class="shoot-main">🔫 O'ZIMGA OTISH</span>
+            <span class="shoot-hint">Bo'sh chiqsa — yana yurish</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- QOIDALAR MODALI -->
+  <div id="help-modal" class="modal-bg hidden" onclick="closeHelp()">
+    <div class="modal-card" onclick="event.stopPropagation()">
+      <h3 style="margin-bottom: 10px;">📖 O'yin qoidalari</h3>
+      <p style="margin-bottom: 8px;">🔴 <strong>Haqiqiy o'q:</strong> Kimga tegsa 1 ta yurakchasi yonib-o'chib kamayadi.</p>
+      <p style="margin-bottom: 8px;">🔵 <strong>Bo'sh o'q:</strong> Zarar yetkazmaydi. Agar <strong>o'zingga</strong> otib bo'sh chiqsa — yana sen yurasan!</p>
+      <p style="margin-bottom: 12px;">
+        🔍 <strong>Lupa:</strong> Keyingi o'qni 3D ko'rinishda ko'rsatadi.<br/>
+        ⚡ <strong>Energetik:</strong> +1 jon qo'shadi.<br/>
+        ⛓️ <strong>Kishan:</strong> Raqib navbatini bloklaydi.
+      </p>
+      <button class="btn btn-primary" style="margin-bottom: 0;" onclick="closeHelp()">Tushunarli 👍</button>
+    </div>
+  </div>
+
+  <script>
+    const tg = window.Telegram?.WebApp;
+    if (tg) { tg.ready(); tg.expand(); }
+
+    const socket = io();
+    const playerName = tg?.initDataUnsafe?.user?.first_name || 'Oʻyinchi_' + Math.floor(Math.random() * 999);
+    document.getElementById('player-name-display').textContent = playerName;
+    const BOT_USERNAME = 'rus_ruletkasi_bot';
+
+    let currentRoomId = null;
+    let isMyTurn = false;
+    let soundEnabled = true;
+    let aiMode = false;
+    let aiState = null;
+    let prevYouHp = 3;
+    let prevOppHp = 3;
+
+    // ================= THREE.JS 3D SAHNA =================
+    let scene, camera, renderer, opponentGroup, oppHead, oppLeftEye, oppRightEye;
+    let gunGroup, muzzleLight, muzzleMesh, peekShellMesh;
+    let particles = [];
+    let screenShake = 0;
+    let oppRecoil = 0;
+
+    const gunTargetPos = new THREE.Vector3(0, 0.08, 0.25);
+    const gunTargetRot = new THREE.Euler(0, 0.42, 0);
+
+    function init3D() {
+      const canvas = document.getElementById('scene-canvas');
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x06090e);
+      scene.fog = new THREE.FogExp2(0x06090e, 0.065);
+
+      camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.1, 50);
+      camera.position.set(0, 1.48, 2.35);
+      camera.lookAt(0, 0.55, -1.2);
+
+      renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.shadowMap.enabled = true;
+
+      const ambient = new THREE.AmbientLight(0x283548, 0.9);
+      scene.add(ambient);
+
+      const spotLight = new THREE.SpotLight(0xffeedd, 2.2);
+      spotLight.position.set(0, 3.6, 0.4);
+      spotLight.angle = Math.PI / 4;
+      spotLight.penumbra = 0.5;
+      spotLight.castShadow = true;
+      scene.add(spotLight);
+
+      const rimLight = new THREE.PointLight(0x3b82f6, 0.9, 8);
+      rimLight.position.set(-2.2, 1.8, -3.2);
+      scene.add(rimLight);
+
+      const tableGeo = new THREE.BoxGeometry(3.2, 0.14, 2.2);
+      const tableMat = new THREE.MeshStandardMaterial({ color: 0x2b1d14, roughness: 0.75, metalness: 0.1 });
+      const table = new THREE.Mesh(tableGeo, tableMat);
+      table.position.set(0, -0.07, -0.3);
+      table.receiveShadow = true;
+      scene.add(table);
+
+      const legGeo = new THREE.BoxGeometry(0.14, 1.4, 0.14);
+      [[-1.4, -0.77, 0.6], [1.4, -0.77, 0.6], [-1.4, -0.77, -1.2], [1.4, -0.77, -1.2]].forEach(([x, y, z]) => {
+        const leg = new THREE.Mesh(legGeo, tableMat);
+        leg.position.set(x, y, z);
+        scene.add(leg);
+      });
+
+      opponentGroup = new THREE.Group();
+      opponentGroup.position.set(0, 0.0, -1.75);
+
+      const coatMat = new THREE.MeshStandardMaterial({ color: 0x181f2a, roughness: 0.8 });
+      const skinMat = new THREE.MeshStandardMaterial({ color: 0xd8a48f, roughness: 0.6 });
+
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.88, 0.46), coatMat);
+      torso.position.set(0, 0.44, 0);
+      torso.castShadow = true;
+      opponentGroup.add(torso);
+
+      oppHead = new THREE.Group();
+      oppHead.position.set(0, 1.12, 0.04);
+      const headMesh = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.46, 0.42), skinMat);
+      headMesh.castShadow = true;
+      oppHead.add(headMesh);
+
+      const hair = new THREE.Mesh(
+        new THREE.BoxGeometry(0.45, 0.14, 0.45),
+        new THREE.MeshStandardMaterial({ color: 0x111318, roughness: 0.9 })
+      );
+      hair.position.set(0, 0.22, 0);
+      oppHead.add(hair);
+
+      const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff4d4f });
+      oppLeftEye = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.04, 0.03), eyeMat);
+      oppLeftEye.position.set(-0.1, 0.04, 0.21);
+      oppRightEye = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.04, 0.03), eyeMat);
+      oppRightEye.position.set(0.1, 0.04, 0.21);
+      oppHead.add(oppLeftEye, oppRightEye);
+
+      opponentGroup.add(oppHead);
+
+      const armGeo = new THREE.BoxGeometry(0.16, 0.16, 0.55);
+      const leftArm = new THREE.Mesh(armGeo, coatMat);
+      leftArm.position.set(-0.46, 0.1, 0.35);
+      const rightArm = new THREE.Mesh(armGeo, coatMat);
+      rightArm.position.set(0.46, 0.1, 0.35);
+      opponentGroup.add(leftArm, rightArm);
+
+      scene.add(opponentGroup);
+
+      gunGroup = new THREE.Group();
+      const woodMat = new THREE.MeshStandardMaterial({ color: 0x5c3419, roughness: 0.6 });
+      const metalMat = new THREE.MeshStandardMaterial({ color: 0x2d3540, metalness: 0.85, roughness: 0.25 });
+
+      const stock = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.13, 0.42), woodMat);
+      stock.position.set(0, -0.02, 0.36);
+      gunGroup.add(stock);
+
+      const receiver = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.11, 0.34), metalMat);
+      receiver.position.set(0, 0.02, 0.02);
+      gunGroup.add(receiver);
+
+      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.028, 0.72, 16), metalMat);
+      barrel.rotation.x = Math.PI / 2;
+      barrel.position.set(0, 0.05, -0.48);
+      gunGroup.add(barrel);
+
+      const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.55, 14), metalMat);
+      tube.rotation.x = Math.PI / 2;
+      tube.position.set(0, 0.0, -0.4);
+      gunGroup.add(tube);
+
+      const pump = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.22, 14), woodMat);
+      pump.rotation.x = Math.PI / 2;
+      pump.position.set(0, 0.0, -0.36);
+      gunGroup.add(pump);
+
+      const flashMat = new THREE.MeshBasicMaterial({ color: 0xffaa00, transparent: true, opacity: 0 });
+      muzzleMesh = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.45, 12), flashMat);
+      muzzleMesh.rotation.x = -Math.PI / 2;
+      muzzleMesh.position.set(0, 0.05, -0.95);
+      gunGroup.add(muzzleMesh);
+
+      muzzleLight = new THREE.PointLight(0xff7700, 0, 6);
+      muzzleLight.position.set(0, 0.1, -0.95);
+      gunGroup.add(muzzleLight);
+
+      gunGroup.position.copy(gunTargetPos);
+      gunGroup.rotation.copy(gunTargetRot);
+      scene.add(gunGroup);
+
+      const shellGeo = new THREE.CylinderGeometry(0.04, 0.04, 0.18, 16);
+      const shellMat = new THREE.MeshStandardMaterial({ color: 0xff4d4f, emissive: 0xff2222, emissiveIntensity: 0.7 });
+      peekShellMesh = new THREE.Mesh(shellGeo, shellMat);
+      peekShellMesh.position.set(0, 0.35, 0.55);
+      peekShellMesh.visible = false;
+      scene.add(peekShellMesh);
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      animate3D();
+    }
+
+    function spawnHitParticles(targetPos, colorHex) {
+      const geo = new THREE.SphereGeometry(0.035, 6, 6);
+      const mat = new THREE.MeshBasicMaterial({ color: colorHex });
+      for (let i = 0; i < 22; i++) {
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.copy(targetPos);
+        scene.add(mesh);
+        particles.push({
+          mesh,
+          vel: new THREE.Vector3(
+            (Math.random() - 0.5) * 0.14,
+            Math.random() * 0.12 + 0.03,
+            (Math.random() - 0.5) * 0.14
+          ),
+          life: 1.0
+        });
+      }
+    }
+
+    function play3DShotSequence(aimAtOpponent, isLive, victimIsOpp, victimIsMe) {
+      peekShellMesh.visible = false;
+
+      if (aimAtOpponent) {
+        gunTargetPos.set(0, 0.62, -0.15);
+        gunTargetRot.set(0.06, 0, 0);
+      } else {
+        gunTargetPos.set(0, 0.68, 1.05);
+        gunTargetRot.set(-0.08, Math.PI, 0);
+      }
+
+      setTimeout(() => {
+        playSound(isLive);
+        if (tg?.HapticFeedback) {
+          tg.HapticFeedback.notificationOccurred(isLive ? 'error' : 'success');
+        }
+
+        const flashEl = document.getElementById('screen-flash');
+        if (isLive) {
+          muzzleMesh.material.opacity = 0.95;
+          muzzleLight.intensity = 6;
+          screenShake = 0.25;
+          gunGroup.position.z += aimAtOpponent ? 0.22 : -0.22;
+
+          if (victimIsOpp) {
+            oppRecoil = 1.0;
+            spawnHitParticles(new THREE.Vector3(0, 0.85, -1.55), 0xff4d4f);
+          }
+          if (victimIsMe) {
+            flashEl.style.background = 'radial-gradient(circle, transparent 35%, rgba(255, 45, 45, 0.72) 100%)';
+            flashEl.style.opacity = '1';
+          }
+        } else {
+          spawnHitParticles(
+            aimAtOpponent ? new THREE.Vector3(0, 0.65, -0.95) : new THREE.Vector3(0, 0.65, 1.55),
+            0x58a6ff
+          );
+          flashEl.style.background = 'radial-gradient(circle, transparent 45%, rgba(88, 166, 255, 0.35) 100%)';
+          flashEl.style.opacity = '1';
+        }
+
+        setTimeout(() => {
+          muzzleMesh.material.opacity = 0;
+          muzzleLight.intensity = 0;
+          flashEl.style.opacity = '0';
+        }, 320);
+
+        setTimeout(() => {
+          gunTargetPos.set(0, 0.08, 0.25);
+          gunTargetRot.set(0, 0.42, 0);
+        }, 900);
+      }, 650);
+    }
+
+    function animate3D() {
+      requestAnimationFrame(animate3D);
+      const t = performance.now() * 0.002;
+
+      if (opponentGroup) {
+        oppHead.position.y = 1.12 + Math.sin(t * 1.4) * 0.015;
+        oppHead.rotation.y = Math.sin(t * 0.8) * 0.08;
+        if (oppRecoil > 0.01) {
+          opponentGroup.rotation.x = -oppRecoil * 0.42;
+          opponentGroup.position.z = -1.75 - oppRecoil * 0.25;
+          oppRecoil *= 0.91;
+        } else {
+          opponentGroup.rotation.x *= 0.9;
+          opponentGroup.position.z += (-1.75 - opponentGroup.position.z) * 0.1;
+        }
+      }
+
+      if (gunGroup) {
+        gunGroup.position.lerp(gunTargetPos, 0.14);
+        gunGroup.rotation.x += (gunTargetRot.x - gunGroup.rotation.x) * 0.14;
+        gunGroup.rotation.y += (gunTargetRot.y - gunGroup.rotation.y) * 0.14;
+        gunGroup.rotation.z += (gunTargetRot.z - gunGroup.rotation.z) * 0.14;
+      }
+
+      if (peekShellMesh && peekShellMesh.visible) {
+        peekShellMesh.rotation.y += 0.05;
+        peekShellMesh.rotation.z = 0.4;
+      }
+
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.mesh.position.add(p.vel);
+        p.vel.y -= 0.006;
+        p.life -= 0.04;
+        p.mesh.scale.setScalar(Math.max(0.01, p.life));
+        if (p.life <= 0) {
+          scene.remove(p.mesh);
+          particles.splice(i, 1);
+        }
+      }
+
+      if (screenShake > 0.005) {
+        camera.position.x = (Math.random() - 0.5) * screenShake;
+        camera.position.y = 1.48 + (Math.random() - 0.5) * screenShake;
+        screenShake *= 0.84;
+      } else {
+        camera.position.x += (0 - camera.position.x) * 0.15;
+        camera.position.y += (1.48 - camera.position.y) * 0.15;
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    init3D();
+
+    // ================= YURAKCHALAR =================
+    function updateHeartsUI(containerId, newHp, oldHp) {
+      const container = document.getElementById(containerId);
+      let html = '';
+      for (let i = 0; i < 3; i++) {
+        if (i < newHp) {
+          html += `<span class="heart-icon">❤️</span>`;
+        } else if (i >= newHp && i < oldHp) {
+          html += `<span class="heart-icon heart-dying" data-lost="1">❤️</span>`;
+        } else {
+          html += `<span class="heart-icon">🖤</span>`;
+        }
+      }
+      container.innerHTML = html;
+
+      setTimeout(() => {
+        container.querySelectorAll('[data-lost="1"]').forEach((el) => {
+          el.classList.remove('heart-dying');
+          el.textContent = '🖤';
+        });
+      }, 850);
+    }
+
+    function toggleSound() {
+      soundEnabled = !soundEnabled;
+      document.getElementById('sound-btn').textContent = soundEnabled ? '🔊' : '🔇';
+    }
+    function openHelp() { document.getElementById('help-modal').classList.remove('hidden'); }
+    function closeHelp() { document.getElementById('help-modal').classList.add('hidden'); }
+
+    function playSound(isLive) {
+      if (!soundEnabled) return;
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = isLive ? 'sawtooth' : 'triangle';
+        osc.frequency.setValueAtTime(isLive ? 105 : 640, ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(isLive ? 25 : 150, ctx.currentTime + 0.28);
+        gain.gain.setValueAtTime(0.45, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.28);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.28);
+      } catch (e) {}
+    }
+
+    // ================= LOBBI VA O'YIN LOGIKASI =================
+    const urlRoom = new URLSearchParams(window.location.search).get('room');
+    const startParam = tg?.initDataUnsafe?.start_param || '';
+    const inviteCode = urlRoom || (startParam.startsWith('room_') ? startParam.replace('room_', '') : '');
+    if (inviteCode) socket.emit('join_room', { roomId: inviteCode, name: playerName });
+
+    function showScreen(id) {
+      ['menu-screen', 'wait-screen', 'game-screen'].forEach((s) => {
+        document.getElementById(s).classList.toggle('hidden', s !== id);
+      });
+    }
+
+    function findRandom() { aiMode = false; socket.emit('find_random', { name: playerName }); }
+    function createRoom(isPublic) { aiMode = false; socket.emit('create_room', { name: playerName, isPublic }); }
+
+    function joinByCode() {
+      const code = document.getElementById('join-code-input').value.trim();
+      if (code.length === 4) {
+        aiMode = false;
+        socket.emit('join_room', { roomId: code, name: playerName });
+      }
+    }
+
+    function cancelWait() { socket.emit('cancel_search'); location.reload(); }
+
+    function shareInvite() {
+      const link = `https://t.me/${BOT_USERNAME}?startapp=room_${currentRoomId}`;
+      const text = encodeURIComponent(`🔫 Rus ruletkasi 3D da 1v1 o'ynaymizmi? Xona kodi: ${currentRoomId}`);
+      const shareUrl = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${text}`;
+      if (tg) tg.openTelegramLink(shareUrl);
+      else window.open(shareUrl, '_blank');
+    }
+
+    function useItem(idx) {
+      if (!isMyTurn) return;
+      if (aiMode) return aiUseItem(idx);
+      socket.emit('use_item', { roomId: currentRoomId, itemIndex: idx });
+    }
+
+    function shoot(target) {
+      if (!isMyTurn) return;
+      isMyTurn = false;
+      updateButtons();
+      if (aiMode) return aiPlayerShoot(target);
+      socket.emit('shoot', { roomId: currentRoomId, target });
+    }
+
+    function updateButtons() {
+      document.getElementById('btn-shoot-opp').disabled = !isMyTurn;
+      document.getElementById('btn-shoot-self').disabled = !isMyTurn;
+    }
+
+    const ITEM_LABELS = { 1: '🔍 Lupa', 2: '⚡ Energetik', 3: '⛓️ Kishan' };
+
+    function renderGameUI(state) {
+      isMyTurn = state.isYourTurn;
+      showScreen('game-screen');
+
+      document.getElementById('you-panel').classList.toggle('active-glow', isMyTurn);
+      document.getElementById('opp-panel').classList.toggle('danger-glow', !isMyTurn);
+
+      document.getElementById('you-name').textContent = state.you.name;
+      document.getElementById('opp-name').textContent = state.opponent.name;
+
+      updateHeartsUI('you-hearts', state.you.hp, prevYouHp);
+      updateHeartsUI('opp-hearts', state.opponent.hp, prevOppHp);
+      prevYouHp = state.you.hp;
+      prevOppHp = state.opponent.hp;
+
+      document.getElementById('you-cuff').classList.toggle('hidden', !state.you.cuffed);
+      document.getElementById('opp-cuff').classList.toggle('hidden', !state.opponent.cuffed);
+
+      document.getElementById('live-count').textContent = state.liveLeft;
+      document.getElementById('blank-count').textContent = state.blankLeft;
+      if (state.log) document.getElementById('game-log').textContent = state.log;
+
+      const itemsBox = document.getElementById('you-items');
+      let html = '';
+      for (let i = 0; i < 3; i++) {
+        if (i < state.you.items.length) {
+          html += `<button class="item-slot" ${!isMyTurn ? 'disabled' : ''} onclick="useItem(${i})">${ITEM_LABELS[state.you.items[i]]}</button>`;
+        } else {
+          html += `<div class="item-empty">Bo'sh</div>`;
+        }
+      }
+      itemsBox.innerHTML = html;
+      updateButtons();
+    }
+
+    function show3DPeekShell(isLive) {
+      peekShellMesh.material.color.setHex(isLive ? 0xff4d4f : 0x58a6ff);
+      peekShellMesh.material.emissive.setHex(isLive ? 0xff2222 : 0x1f6feb);
+      peekShellMesh.visible = true;
+      setTimeout(() => { peekShellMesh.visible = false; }, 2600);
+    }
+
+    // ================= PVP SOCKET HODISALARI =================
+    socket.on('lobbies_list', (list) => {
+      const box = document.getElementById('lobbies-container');
+      if (!list.length) { box.innerHTML = "Hozircha ochiq xonalar yo'q..."; return; }
+      box.innerHTML = list.map((r) => `
+        <div class="lobby-item">
+          <span>👤 <strong>${r.hostName}</strong> (Kod: ${r.roomId})</span>
+          <button class="item-slot" style="padding: 5px 12px; background: var(--green); color: #000;"
+            onclick="aiMode=false; socket.emit('join_room', { roomId: '${r.roomId}', name: playerName })">Kirish</button>
+        </div>
+      `).join('');
+    });
+
+    socket.on('room_created', ({ roomId, isPublic }) => {
+      currentRoomId = roomId;
+      prevYouHp = 3; prevOppHp = 3;
+      showScreen('wait-screen');
+      document.getElementById('wait-title').textContent = isPublic ? 'Ochiq xona yaratildi!' : 'Doʻst kutilmoqda...';
+      document.getElementById('wait-code-box').textContent = `Kod: ${roomId}`;
+      document.getElementById('wait-desc').textContent = "Do'sting shu kodni kiritsin yoki quyidagi tugma orqali havolani yubor:";
+      document.getElementById('share-btn').classList.remove('hidden');
+    });
+
+    socket.on('searching_random', () => {
+      prevYouHp = 3; prevOppHp = 3;
+      showScreen('wait-screen');
+      document.getElementById('wait-title').textContent = '🎲 Random raqib qidirilmoqda...';
+      document.getElementById('wait-code-box').textContent = '⏳';
+      document.getElementById('wait-desc').textContent = 'Ikkinchi oʻyinchi kirishi bilan 3D oʻyin boshlanadi.';
+      document.getElementById('share-btn').classList.add('hidden');
+    });
+
+    socket.on('lupa_result', ({ isLive }) => {
+      show3DPeekShell(isLive);
+      document.getElementById('game-log').textContent = isLive
+        ? '🔍 LUPA: Hozirgi oʻq — 🔴 HAQIQIY!'
+        : '🔍 LUPA: Hozirgi oʻq — 🔵 BOʻSH!';
+    });
+
+    socket.on('shot_animation', ({ isLive, target, shooterId }) => {
+      const iAmShooter = shooterId === socket.id;
+      const aimAtOpp = iAmShooter ? (target === 'opponent') : (target === 'self');
+      const victimIsOpp = iAmShooter ? (target === 'opponent' && isLive) : (target === 'self' && isLive);
+      const victimIsMe = iAmShooter ? (target === 'self' && isLive) : (target === 'opponent' && isLive);
+      play3DShotSequence(aimAtOpp, isLive, victimIsOpp, victimIsMe);
+    });
+
+    socket.on('game_state', (state) => {
+      currentRoomId = state.roomId;
+      if (state.you.hp === 3 && state.opponent.hp === 3 && prevYouHp !== 3) {
+        prevYouHp = 3; prevOppHp = 3;
+      }
+      renderGameUI(state);
+    });
+
+    socket.on('game_over', ({ winnerName }) => {
+      setTimeout(() => {
+        const msg = `🏆 Oʻyin tugadi! Gʻolib: ${winnerName}`;
+        if (tg) tg.showAlert(msg, () => location.reload());
+        else { alert(msg); location.reload(); }
+      }, 1700);
+    });
+
+    socket.on('opponent_left', (msg) => {
+      if (tg) tg.showAlert(msg, () => location.reload());
+      else { alert(msg); location.reload(); }
+    });
+
+    socket.on('error_msg', (msg) => {
+      if (tg) tg.showAlert(msg);
+      else alert(msg);
+    });
+
+    // ================= AI DILER 3D REJIMI =================
+    function aiLoadMagazin() {
+      const total = Math.floor(Math.random() * 3) + 4;
+      const live = Math.floor(total / 2);
+      const shells = [...Array(live).fill(1), ...Array(total - live).fill(0)];
+      for (let i = shells.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [shells[i], shells[j]] = [shells[j], shells[i]];
+      }
+      aiState.magazin = shells;
+      if (aiState.you.items.length < 3) aiState.you.items.push(Math.floor(Math.random() * 3) + 1);
+      if (aiState.ai.items.length < 3) aiState.ai.items.push(Math.floor(Math.random() * 3) + 1);
+    }
+
+    function syncAI(log) {
+      const liveLeft = aiState.magazin.filter((x) => x === 1).length;
+      renderGameUI({
+        roomId: 'AI',
+        you: aiState.you,
+        opponent: { name: 'AI Diler', hp: aiState.ai.hp, itemCount: aiState.ai.items.length, cuffed: aiState.ai.cuffed },
+        isYourTurn: aiState.turn === 0,
+        shellsLeft: aiState.magazin.length,
+        liveLeft,
+        blankLeft: aiState.magazin.length - liveLeft,
+        log
+      });
+    }
+
+    function startAI() {
+      aiMode = true;
+      prevYouHp = 3; prevOppHp = 3;
+      aiState = {
+        turn: 0,
+        magazin: [],
+        you: { name: playerName, hp: 3, items: [], cuffed: false },
+        ai: { hp: 3, items: [], cuffed: false }
+      };
+      aiLoadMagazin();
+      syncAI("Sening navbating — qurol stolda!");
+    }
+
+    function aiUseItem(idx) {
+      const item = aiState.you.items.splice(idx, 1)[0];
+      if (item === 1) {
+        const isLive = aiState.magazin[aiState.magazin.length - 1] === 1;
+        show3DPeekShell(isLive);
+        syncAI(isLive ? '🔍 LUPA: Keyingi oʻq — 🔴 HAQIQIY!' : '🔍 LUPA: Keyingi oʻq — 🔵 BOʻSH!');
+      } else if (item === 2) {
+        if (aiState.you.hp < 3) aiState.you.hp++;
+        syncAI('⚡ Energetik ichding (+1 jon)!');
+      } else if (item === 3) {
+        aiState.ai.cuffed = true;
+        syncAI('⛓️ AI Dilerga kishan solding!');
+      }
+    }
+
+    function aiPlayerShoot(target) {
+      const isLive = aiState.magazin.pop() === 1;
+      const aimAtOpp = target === 'opponent';
+      play3DShotSequence(aimAtOpp, isLive, aimAtOpp && isLive, !aimAtOpp && isLive);
+
+      setTimeout(() => {
+        let keepTurn = false;
+        let log = '';
+        if (aimAtOpp) {
+          if (isLive) { aiState.ai.hp--; log = '💥 BOOM! Unga oʻq tegdi (-1 jon)!'; }
+          else { log = '💨 Chiq! Unga boʻsh oʻq otdi.'; }
+        } else {
+          if (isLive) { aiState.you.hp--; log = '💥 BOOM! Oʻzingga oʻq tegdi (-1 jon)!'; }
+          else { keepTurn = true; log = '😎 Chiq! Boʻsh oʻq — yana sen yurasan!'; }
+        }
+
+        if (aiState.you.hp <= 0 || aiState.ai.hp <= 0) {
+          syncAI(log);
+          const win = aiState.you.hp > 0 ? playerName : 'AI Diler';
+          return setTimeout(() => { alert(`🏆 Oʻyin tugadi! Gʻolib: ${win}`); location.reload(); }, 1200);
+        }
+
+        if (!keepTurn) {
+          if (aiState.ai.cuffed) { aiState.ai.cuffed = false; log += ' (AI kishanda, yana sen!)'; }
+          else { aiState.turn = 1; }
+        }
+        if (aiState.magazin.length === 0) { aiLoadMagazin(); log += ' | 🔄 Yangi baraban!'; }
+        syncAI(log);
+        if (aiState.turn === 1) setTimeout(runAITurn, 2400);
+      }, 700);
+    }
+
+    function runAITurn() {
+      if (aiState.turn !== 1) return;
+      let known = null;
+
+      const healIdx = aiState.ai.items.indexOf(2);
+      if (aiState.ai.hp < 3 && healIdx !== -1) {
+        aiState.ai.items.splice(healIdx, 1);
+        aiState.ai.hp++;
+        syncAI('🤖 AI Diler Energetik ichdi (+1 jon)!');
+        return setTimeout(runAITurn, 2200);
+      }
+
+      const lupaIdx = aiState.ai.items.indexOf(1);
+      const liveLeft = aiState.magazin.filter((x) => x === 1).length;
+      const blankLeft = aiState.magazin.length - liveLeft;
+      if (lupaIdx !== -1 && liveLeft > 0 && blankLeft > 0) {
+        aiState.ai.items.splice(lupaIdx, 1);
+        known = aiState.magazin[aiState.magazin.length - 1] === 1;
+        syncAI('🤖 AI Diler Lupa bilan oʻqni tekshirdi...');
+        return setTimeout(() => aiExecuteShot(known), 2200);
+      }
+
+      const cuffIdx = aiState.ai.items.indexOf(3);
+      if (cuffIdx !== -1 && !aiState.you.cuffed && liveLeft >= blankLeft) {
+        aiState.ai.items.splice(cuffIdx, 1);
+        aiState.you.cuffed = true;
+        syncAI('🤖 AI Diler senga Kishan soldi ⛓️!');
+        return setTimeout(runAITurn, 2200);
+      }
+
+      aiExecuteShot(known);
+    }
+
+    function aiExecuteShot(known) {
+      const liveLeft = aiState.magazin.filter((x) => x === 1).length;
+      const blankLeft = aiState.magazin.length - liveLeft;
+      const shootSelf = known !== null ? !known : blankLeft > liveLeft;
+      const isLive = aiState.magazin.pop() === 1;
+
+      play3DShotSequence(shootSelf, isLive, shootSelf && isLive, !shootSelf && isLive);
+
+      setTimeout(() => {
+        let keepTurn = false;
+        let log = '';
+        if (!shootSelf) {
+          if (isLive) { aiState.you.hp--; log = '💥 BOOM! AI Diler senga oʻq uzdi (-1 jon)!'; }
+          else { log = '💨 Chiq! AI Diler senga boʻsh oʻq otdi.'; }
+        } else {
+          if (isLive) { aiState.ai.hp--; log = '😂 BOOM! AI Diler oʻzini otib qoʻydi (-1 jon)!'; }
+          else { keepTurn = true; log = '🤖 Chiq! AI oʻziga boʻsh oʻq otdi — yana yuradi.'; }
+        }
+
+        if (aiState.you.hp <= 0 || aiState.ai.hp <= 0) {
+          syncAI(log);
+          const win = aiState.you.hp > 0 ? playerName : 'AI Diler';
+          return setTimeout(() => { alert(`🏆 Oʻyin tugadi! Gʻolib: ${win}`); location.reload(); }, 1200);
+        }
+
+        if (!keepTurn) {
+          if (aiState.you.cuffed) { aiState.you.cuffed = false; log += ' (Sen kishandasan, yana AI!)'; keepTurn = true; }
+          else { aiState.turn = 0; }
+        }
+        if (aiState.magazin.length === 0) { aiLoadMagazin(); log += ' | 🔄 Yangi baraban!'; }
+        syncAI(log);
+        if (keepTurn) setTimeout(runAITurn, 2500);
+      }, 700);
+    }
+  </script>
+</body>
+</html>
