@@ -54,7 +54,7 @@ function telegramApi(method, payload = {}) {
   });
 }
 
-// Telegram /start javobi (Ikkala o'yin uchun umumiy menyu)
+// Telegram /start javobi
 app.post('/webhook', async (req, res) => {
   res.sendStatus(200);
   const msg = req.body?.message;
@@ -67,7 +67,7 @@ app.post('/webhook', async (req, res) => {
   if (text.startsWith('/start') || text.startsWith('/help')) {
     const welcomeText =
       `🎮 <b>Assalomu alaykum, ${firstName}!</b>\n\n` +
-      `<b>Oʻyinlar Markaziga</b> xush kelibsan! Bitta botda ikkita oʻyin tayyor:\n\n` +
+      `<b>GameHub 🕹️</b> oʻyinlar markaziga xush kelibsan!\n\n` +
       `🔫 <b>Rus Ruletkasi 3D</b> — AI Diler yoki doʻsting bilan 1v1 duel.\n` +
       `♟️ <b>Taktik Shaxmat</b> — AI Grossmeyster, 1v1 PvP va skinlar inventari.\n\n` +
       `👇 Oʻyinni tanlash uchun pastdagi tugmani bos:`;
@@ -159,23 +159,26 @@ io.on('connection', (socket) => {
   // --- RUS RULETKASI HODISALARI ---
   socket.on('get_lobbies', () => socket.emit('lobbies_list', getPublicLobbies()));
 
-  socket.on('create_room', ({ name, isPublic }) => {
+  socket.on('create_room', ({ name, isPublic, userId }) => {
     const roomId = generateId(rooms);
     rooms[roomId] = {
       id: roomId, isPublic: Boolean(isPublic), started: false, turn: 0, magazin: [],
-      players: [{ id: socket.id, name: name || "O'yinchi 1", hp: 3, items: [], cuffed: false }]
+      players: [{ id: socket.id, userId: userId || null, name: name || "O'yinchi 1", hp: 3, items: [], cuffed: false }]
     };
     socket.join(roomId);
     socket.emit('room_created', { roomId, isPublic: Boolean(isPublic) });
     if (isPublic) io.emit('lobbies_list', getPublicLobbies());
   });
 
-  socket.on('join_room', ({ roomId, name }) => {
+  socket.on('join_room', ({ roomId, name, userId }) => {
     const room = rooms[roomId];
     if (!room) return socket.emit('error_msg', 'Bunday xona topilmadi!');
+    if (userId && room.players.some((p) => p.userId === userId)) {
+      return socket.emit('error_msg', "Oʻz xonangga oʻzing kira olmaysan! Havolani doʻstingga yubor 😂");
+    }
     if (room.players.length >= 2 || room.started) return socket.emit('error_msg', "Xona to'lib bo'lgan!");
 
-    room.players.push({ id: socket.id, name: name || "O'yinchi 2", hp: 3, items: [], cuffed: false });
+    room.players.push({ id: socket.id, userId: userId || null, name: name || "O'yinchi 2", hp: 3, items: [], cuffed: false });
     room.started = true;
     room.turn = Math.floor(Math.random() * 2);
     socket.join(roomId);
@@ -184,17 +187,21 @@ io.on('connection', (socket) => {
     broadcastState(room, `O'yin boshlandi! Birinchi yurish: ${room.players[room.turn].name}`);
   });
 
-  socket.on('find_random', ({ name }) => {
+  socket.on('find_random', ({ name, userId }) => {
     const cleanName = name || "O'yinchi";
     if (waitingRandom && waitingRandom.id !== socket.id && io.sockets.sockets.get(waitingRandom.id)) {
+      if (userId && waitingRandom.userId === userId) {
+        waitingRandom = { id: socket.id, userId: userId || null, name: cleanName, socket };
+        return socket.emit('searching_random');
+      }
       const p1 = waitingRandom;
       waitingRandom = null;
       const roomId = generateId(rooms);
       rooms[roomId] = {
         id: roomId, isPublic: false, started: true, turn: Math.floor(Math.random() * 2), magazin: [],
         players: [
-          { id: p1.id, name: p1.name, hp: 3, items: [], cuffed: false },
-          { id: socket.id, name: cleanName, hp: 3, items: [], cuffed: false }
+          { id: p1.id, userId: p1.userId, name: p1.name, hp: 3, items: [], cuffed: false },
+          { id: socket.id, userId: userId || null, name: cleanName, hp: 3, items: [], cuffed: false }
         ]
       };
       p1.socket.join(roomId);
@@ -202,7 +209,7 @@ io.on('connection', (socket) => {
       loadMagazin(rooms[roomId]);
       broadcastState(rooms[roomId], `Raqib topildi! Birinchi yurish: ${rooms[roomId].players[rooms[roomId].turn].name}`);
     } else {
-      waitingRandom = { id: socket.id, name: cleanName, socket };
+      waitingRandom = { id: socket.id, userId: userId || null, name: cleanName, socket };
       socket.emit('searching_random');
     }
   });
@@ -275,23 +282,26 @@ io.on('connection', (socket) => {
   // --- SHAXMAT HODISALARI ---
   socket.on('chess_get_lobbies', () => socket.emit('chess_lobbies_list', getChessLobbies()));
 
-  socket.on('chess_create_room', ({ name, isPublic }) => {
+  socket.on('chess_create_room', ({ name, isPublic, userId }) => {
     const roomId = generateId(chessRooms);
     chessRooms[roomId] = {
       id: roomId, isPublic: Boolean(isPublic), started: false,
-      players: [{ id: socket.id, name: name || "O'yinchi 1" }]
+      players: [{ id: socket.id, userId: userId || null, name: name || "O'yinchi 1" }]
     };
     socket.join('chess_' + roomId);
     socket.emit('chess_room_created', { roomId, isPublic: Boolean(isPublic) });
     if (isPublic) io.emit('chess_lobbies_list', getChessLobbies());
   });
 
-  socket.on('chess_join_room', ({ roomId, name }) => {
+  socket.on('chess_join_room', ({ roomId, name, userId }) => {
     const room = chessRooms[roomId];
     if (!room) return socket.emit('chess_error', 'Bunday shaxmat xonasi topilmadi!');
+    if (userId && room.players.some((p) => p.userId === userId)) {
+      return socket.emit('chess_error', "Oʻz xonangga oʻzing kira olmaysan! Havolani doʻstingga yubor 😂");
+    }
     if (room.players.length >= 2 || room.started) return socket.emit('chess_error', "Xona to'lib bo'lgan!");
 
-    room.players.push({ id: socket.id, name: name || "O'yinchi 2" });
+    room.players.push({ id: socket.id, userId: userId || null, name: name || "O'yinchi 2" });
     room.started = true;
     socket.join('chess_' + roomId);
     io.emit('chess_lobbies_list', getChessLobbies());
@@ -301,15 +311,22 @@ io.on('connection', (socket) => {
     io.to(room.players[1].id).emit('chess_start', { roomId, color: p0White ? 'b' : 'w', oppName: room.players[0].name });
   });
 
-  socket.on('chess_find_random', ({ name }) => {
+  socket.on('chess_find_random', ({ name, userId }) => {
     const cleanName = name || "O'yinchi";
     if (waitingChessRandom && waitingChessRandom.id !== socket.id && io.sockets.sockets.get(waitingChessRandom.id)) {
+      if (userId && waitingChessRandom.userId === userId) {
+        waitingChessRandom = { id: socket.id, userId: userId || null, name: cleanName, socket };
+        return socket.emit('chess_searching');
+      }
       const p1 = waitingChessRandom;
       waitingChessRandom = null;
       const roomId = generateId(chessRooms);
       chessRooms[roomId] = {
         id: roomId, isPublic: false, started: true,
-        players: [{ id: p1.id, name: p1.name }, { id: socket.id, name: cleanName }]
+        players: [
+          { id: p1.id, userId: p1.userId, name: p1.name },
+          { id: socket.id, userId: userId || null, name: cleanName }
+        ]
       };
       p1.socket.join('chess_' + roomId);
       socket.join('chess_' + roomId);
@@ -318,7 +335,7 @@ io.on('connection', (socket) => {
       io.to(p1.id).emit('chess_start', { roomId, color: p0White ? 'w' : 'b', oppName: cleanName });
       io.to(socket.id).emit('chess_start', { roomId, color: p0White ? 'b' : 'w', oppName: p1.name });
     } else {
-      waitingChessRandom = { id: socket.id, name: cleanName, socket };
+      waitingChessRandom = { id: socket.id, userId: userId || null, name: cleanName, socket };
       socket.emit('chess_searching');
     }
   });
