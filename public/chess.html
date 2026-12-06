@@ -1,0 +1,728 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Taktik Shaxmat</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+  <style>
+    :root {
+      --bg: #0b0f14;
+      --card: #131922;
+      --card-2: #1b2330;
+      --border: #283241;
+      --text: #f0f6fc;
+      --muted: #8b949e;
+      --green: #3fb950;
+      --blue: #58a6ff;
+      --gold: #e3b341;
+      --red: #f85149;
+      --sq-light: #ebecd0;
+      --sq-dark: #779556;
+      --sq-last: rgba(245, 246, 130, 0.55);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; user-select: none; }
+    body {
+      background: var(--bg); color: var(--text); min-height: 100vh;
+      display: flex; flex-direction: column; align-items: center; padding: 10px;
+    }
+    .container { width: 100%; max-width: 440px; }
+
+    .topbar {
+      display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 6px;
+    }
+    .back-btn {
+      background: var(--card); border: 1px solid var(--border); color: var(--text);
+      padding: 6px 10px; border-radius: 10px; font-size: 11.5px; font-weight: 700; cursor: pointer;
+    }
+    .switch-roulette {
+      background: rgba(248, 81, 73, 0.14); border: 1px solid rgba(248, 81, 73, 0.45);
+      color: #ff7b72; padding: 6px 10px; border-radius: 10px; font-size: 11.5px; font-weight: 800; cursor: pointer;
+    }
+    .title { font-size: 14px; font-weight: 800; letter-spacing: 0.3px; }
+    .inv-btn {
+      background: rgba(227, 179, 65, 0.16); border: 1px solid rgba(227, 179, 65, 0.45);
+      color: var(--gold); padding: 6px 10px; border-radius: 10px; font-size: 11.5px; font-weight: 800; cursor: pointer;
+    }
+
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+      padding: 13px; margin-bottom: 10px;
+    }
+    .btn {
+      width: 100%; padding: 12px; border: none; border-radius: 11px; font-size: 14px;
+      font-weight: 700; cursor: pointer; color: #fff; margin-bottom: 8px;
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn-primary { background: var(--blue); color: #0b0f14; }
+    .btn-success { background: var(--green); color: #0b0f14; }
+    .btn-gold { background: var(--gold); color: #0b0f14; }
+    .btn-secondary { background: var(--card-2); border: 1px solid var(--border); }
+    .btn-danger { background: rgba(248, 81, 73, 0.2); border: 1px solid rgba(248, 81, 73, 0.5); color: #ff7b72; }
+    .row { display: flex; gap: 8px; }
+    input[type="text"], select {
+      width: 100%; padding: 11px; border-radius: 10px; border: 1px solid var(--border);
+      background: var(--bg); color: var(--text); font-size: 14px; text-align: center;
+    }
+    .hidden { display: none !important; }
+
+    .p-bar {
+      display: flex; justify-content: space-between; align-items: center;
+      background: var(--card); border: 1px solid var(--border); border-radius: 11px;
+      padding: 8px 11px; margin: 6px 0;
+    }
+    .p-bar.active-turn { border-color: var(--green); box-shadow: 0 0 12px rgba(63, 185, 80, 0.18); }
+    .p-info { display: flex; align-items: center; gap: 8px; }
+    .p-badge {
+      width: 28px; height: 28px; border-radius: 8px; background: var(--card-2);
+      display: flex; align-items: center; justify-content: center; font-size: 15px;
+    }
+    .p-name { font-size: 13px; font-weight: 700; }
+    .p-sub { font-size: 11px; color: var(--muted); }
+    .clock {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+      padding: 5px 10px; font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums;
+    }
+    .clock.active-clock { background: rgba(63, 185, 80, 0.16); color: var(--green); border-color: var(--green); }
+
+    .board-wrap {
+      width: 100%; aspect-ratio: 1 / 1; border-radius: 10px; overflow: hidden;
+      border: 2px solid var(--border); display: grid; grid-template-columns: repeat(8, 1fr);
+      grid-template-rows: repeat(8, 1fr); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    }
+    .sq {
+      position: relative; display: flex; align-items: center; justify-content: center;
+      cursor: pointer; width: 100%; height: 100%;
+    }
+    .sq.light { background: var(--sq-light); }
+    .sq.dark { background: var(--sq-dark); }
+    .sq.selected::after {
+      content: ""; position: absolute; inset: 0; background: rgba(255, 215, 0, 0.45);
+    }
+    .sq.last-move::before {
+      content: ""; position: absolute; inset: 0; background: var(--sq-last);
+    }
+    .sq.in-check { background: radial-gradient(circle, #ff4d4f 15%, rgba(255, 0, 0, 0.65) 85%) !important; }
+
+    .hint-dot {
+      width: 28%; height: 28%; border-radius: 50%; background: rgba(0, 0, 0, 0.28);
+      z-index: 3; pointer-events: none;
+    }
+    .hint-capture {
+      position: absolute; inset: 6%; border-radius: 50%; border: 4px solid rgba(0, 0, 0, 0.32);
+      z-index: 3; pointer-events: none;
+    }
+    .piece-svg {
+      width: 84%; height: 84%; z-index: 2; pointer-events: none;
+      filter: drop-shadow(0 2px 2px rgba(0,0,0,0.35));
+    }
+    .coord-rank {
+      position: absolute; top: 2px; left: 3px; font-size: 9px; font-weight: 800; opacity: 0.7; z-index: 1;
+    }
+    .coord-file {
+      position: absolute; bottom: 1px; right: 3px; font-size: 9px; font-weight: 800; opacity: 0.7; z-index: 1;
+    }
+
+    .status-strip {
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+      padding: 8px; text-align: center; font-size: 12.5px; font-weight: 700; color: var(--gold);
+      margin-top: 8px;
+    }
+    .lobby-item {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 13px;
+    }
+    .lobby-item:last-child { border-bottom: none; }
+
+    .modal-bg {
+      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.8); z-index: 60;
+      display: flex; align-items: center; justify-content: center; padding: 16px;
+    }
+    .modal-box {
+      background: var(--card); border: 1px solid var(--border); border-radius: 16px;
+      padding: 16px; width: 100%; max-width: 390px;
+    }
+    .skin-item {
+      display: flex; justify-content: space-between; align-items: center;
+      background: var(--card-2); border: 1px solid var(--border); border-radius: 12px;
+      padding: 10px 12px; margin-bottom: 8px; cursor: pointer;
+    }
+    .skin-item.equipped { border-color: var(--green); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="topbar">
+      <button class="back-btn" onclick="window.location.href='/'">‹ Menyu</button>
+      <div class="title">♟️ SHAXMAT</div>
+      <div style="display:flex; gap:5px;">
+        <button class="switch-roulette" onclick="window.location.href='/roulette.html'">🔫 Ruletka</button>
+        <button class="inv-btn" onclick="openInventory()">🎒</button>
+      </div>
+    </div>
+
+    <!-- 1. SHAXMAT LOBBI MENYUSI -->
+    <div id="menu-screen">
+      <div class="card">
+        <p style="font-size: 12.5px; color: var(--muted); margin-bottom: 10px;">
+          Salom, <strong id="player-name" style="color: var(--text);">Oʻyinchi</strong>! Oʻyin turini tanla:
+        </p>
+        <button class="btn btn-primary" onclick="findRandom()">🎲 Random raqib qidirish (1v1)</button>
+        <div class="row">
+          <button class="btn btn-success" onclick="createRoom(false)">🔒 Doʻst bilan 1v1</button>
+          <button class="btn btn-secondary" onclick="createRoom(true)">🌐 Ochiq xona</button>
+        </div>
+
+        <div class="row" style="margin-top: 2px;">
+          <select id="ai-level" style="width: 115px;">
+            <option value="1">AI: Oson</option>
+            <option value="2" selected>AI: Oʻrta</option>
+            <option value="3">AI: Qiyin</option>
+          </select>
+          <button class="btn btn-gold" style="margin-bottom: 0;" onclick="startAI()">🤖 AI bilan oʻynash</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="row">
+          <input type="text" id="join-code" maxlength="4" placeholder="4 xonali xona kodi" />
+          <button class="btn btn-primary" style="width: 100px; margin-bottom: 0;" onclick="joinByCode()">Kirish</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+          <span style="font-size: 12.5px; font-weight: 700;">📋 Ochiq shaxmat xonalari</span>
+          <button class="back-btn" onclick="socket.emit('chess_get_lobbies')">Yangilash</button>
+        </div>
+        <div id="lobbies-list" style="font-size: 12.5px; color: var(--muted);">Hozircha ochiq xonalar yoʻq...</div>
+      </div>
+    </div>
+
+    <!-- 2. KUTISH EKRANI -->
+    <div id="wait-screen" class="card hidden" style="text-align: center;">
+      <h3 id="wait-title" style="margin-bottom: 6px;">Raqib kutilmoqda...</h3>
+      <p id="wait-code" style="font-size: 28px; font-weight: 800; color: var(--blue); margin: 10px 0;"></p>
+      <p id="wait-desc" style="font-size: 12.5px; color: var(--muted); margin-bottom: 14px;"></p>
+      <button id="share-btn" class="btn btn-success hidden" onclick="shareInvite()">📤 Doʻstga Telegramda yuborish</button>
+      <button class="btn btn-secondary" style="margin-bottom: 0;" onclick="cancelWait()">Bekor qilish</button>
+    </div>
+
+    <!-- 3. O'YIN EKRANI -->
+    <div id="game-screen" class="hidden">
+      <div class="p-bar" id="opp-bar">
+        <div class="p-info">
+          <div class="p-badge" id="opp-icon">♚</div>
+          <div>
+            <div class="p-name" id="opp-name">Raqib</div>
+            <div class="p-sub" id="opp-color-label">Qora donalar</div>
+          </div>
+        </div>
+        <div class="clock" id="opp-clock">05:00</div>
+      </div>
+
+      <div class="board-wrap" id="chess-board"></div>
+
+      <div class="p-bar" id="you-bar">
+        <div class="p-info">
+          <div class="p-badge" id="you-icon">♔</div>
+          <div>
+            <div class="p-name" id="you-name">Sen</div>
+            <div class="p-sub" id="you-color-label">Oq donalar</div>
+          </div>
+        </div>
+        <div class="clock" id="you-clock">05:00</div>
+      </div>
+
+      <div class="status-strip" id="status-text">Oʻyin boshlandi! Oqlar yuradi.</div>
+
+      <div class="row" style="margin-top: 8px;">
+        <button class="btn btn-danger" style="margin-bottom: 0;" onclick="resignGame()">🏳️ Taslim boʻlish</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- INVENTAR (SKINLAR) MODALI -->
+  <div id="inv-modal" class="modal-bg hidden" onclick="closeInventory()">
+    <div class="modal-box" onclick="event.stopPropagation()">
+      <h3 style="margin-bottom: 4px; font-size: 16px;">🎒 Shaxmat Inventari (Skinlar)</h3>
+      <p style="font-size: 11.5px; color: var(--muted); margin-bottom: 12px;">
+        Kelajakda Rank koʻtarilganda yangi eksklyuziv taxta va figuralar ochiladi!
+      </p>
+      <div id="skins-container"></div>
+      <button class="btn btn-primary" style="margin-top: 6px; margin-bottom: 0;" onclick="closeInventory()">Saqlash 👍</button>
+    </div>
+  </div>
+
+  <!-- PIYODA ALMASHTIRISH (PROMOTION) MODALI -->
+  <div id="promo-modal" class="modal-bg hidden">
+    <div class="modal-box" style="text-align: center;">
+      <h3 style="margin-bottom: 12px; font-size: 15px;">👑 Piyodani qaysi donaga aylantirasan?</h3>
+      <div class="row">
+        <button class="btn btn-gold" onclick="confirmPromotion('q')">♕ Farzin</button>
+        <button class="btn btn-secondary" onclick="confirmPromotion('r')">♖ Rux</button>
+        <button class="btn btn-secondary" onclick="confirmPromotion('b')">♗ Fil</button>
+        <button class="btn btn-secondary" onclick="confirmPromotion('n')">♘ Ot</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const tg = window.Telegram?.WebApp;
+    if (tg) { tg.ready(); tg.expand(); }
+
+    const socket = io();
+    const BOT_USERNAME = 'rus_ruletkasi_bot';
+    const playerName = tg?.initDataUnsafe?.user?.first_name || 'Oʻyinchi_' + Math.floor(Math.random() * 999);
+    document.getElementById('player-name').textContent = playerName;
+
+    const SKINS = [
+      { id: 'classic', name: '🌲 Klassik Yogʻoch', rank: 'Boshlangʻich', light: '#ebecd0', dark: '#779556', last: 'rgba(245, 246, 130, 0.55)' },
+      { id: 'cyber', name: '💠 Kiber Neon', rank: 'Beta Sovgʻa', light: '#cbd5e1', dark: '#2563eb', last: 'rgba(56, 189, 248, 0.5)' },
+      { id: 'royal', name: '👑 Oltin Qirollik', rank: 'Tez kunda (Oltin Rank)', light: '#f3e5ab', dark: '#8b5a2b', last: 'rgba(255, 215, 0, 0.5)' }
+    ];
+
+    let activeSkin = localStorage.getItem('chess_skin') || 'classic';
+    function applySkin(id) {
+      const skin = SKINS.find((s) => s.id === id) || SKINS[0];
+      activeSkin = skin.id;
+      localStorage.setItem('chess_skin', skin.id);
+      document.documentElement.style.setProperty('--sq-light', skin.light);
+      document.documentElement.style.setProperty('--sq-dark', skin.dark);
+      document.documentElement.style.setProperty('--sq-last', skin.last);
+      renderSkinsList();
+    }
+
+    function renderSkinsList() {
+      const box = document.getElementById('skins-container');
+      box.innerHTML = SKINS.map((s) => `
+        <div class="skin-item ${activeSkin === s.id ? 'equipped' : ''}" onclick="applySkin('${s.id}')">
+          <div>
+            <div style="font-size:13px; font-weight:800;">${s.name}</div>
+            <div style="font-size:11px; color:var(--muted);">Daraja: ${s.rank}</div>
+          </div>
+          <span style="font-size:11px; font-weight:800; color:${activeSkin === s.id ? 'var(--green)' : 'var(--blue)'};">
+            ${activeSkin === s.id ? '✅ Tanlangan' : 'Tanlash'}
+          </span>
+        </div>
+      `).join('');
+    }
+    applySkin(activeSkin);
+
+    function openInventory() { renderSkinsList(); document.getElementById('inv-modal').classList.remove('hidden'); }
+    function closeInventory() { document.getElementById('inv-modal').classList.add('hidden'); }
+
+    const PIECE_SVG = {
+      wP: `<svg class="piece-svg" viewBox="0 0 45 45"><path d="M22.5 9c-2.21 0-4 1.79-4 4 0 .89.29 1.71.78 2.38C17.33 16.5 16 18.59 16 21c0 2.03.94 3.84 2.41 5.03-3 1.06-7.41 5.55-7.41 13.47h23c0-7.92-4.41-12.41-7.41-13.47 1.47-1.19 2.41-3 2.41-5.03 0-2.41-1.33-4.5-3.28-5.62.49-.67.78-1.49.78-2.38 0-2.21-1.79-4-4-4z" fill="#fff" stroke="#111" stroke-width="2"/></svg>`,
+      bP: `<svg class="piece-svg" viewBox="0 0 45 45"><path d="M22.5 9c-2.21 0-4 1.79-4 4 0 .89.29 1.71.78 2.38C17.33 16.5 16 18.59 16 21c0 2.03.94 3.84 2.41 5.03-3 1.06-7.41 5.55-7.41 13.47h23c0-7.92-4.41-12.41-7.41-13.47 1.47-1.19 2.41-3 2.41-5.03 0-2.41-1.33-4.5-3.28-5.62.49-.67.78-1.49.78-2.38 0-2.21-1.79-4-4-4z" fill="#1e242b" stroke="#000" stroke-width="2"/></svg>`,
+      wR: `<svg class="piece-svg" viewBox="0 0 45 45"><g fill="#fff" stroke="#111" stroke-width="2" stroke-linejoin="round"><path d="M9 39h27v-3H9v3zM12 36v-4h21v4H12zM11 14V9h4v2h5V9h5v2h5V9h4v5"/><path d="M34 14l-3 3H14l-3-3"/><path d="M31 17v12.5H14V17"/><path d="M31 29.5l1.5 2.5h-20l1.5-2.5"/></g></svg>`,
+      bR: `<svg class="piece-svg" viewBox="0 0 45 45"><g fill="#1e242b" stroke="#000" stroke-width="2" stroke-linejoin="round"><path d="M9 39h27v-3H9v3zM12 36v-4h21v4H12zM11 14V9h4v2h5V9h5v2h5V9h4v5"/><path d="M34 14l-3 3H14l-3-3"/><path d="M31 17v12.5H14V17"/><path d="M31 29.5l1.5 2.5h-20l1.5-2.5"/><path d="M14 29.5h17M14 17h17" stroke="#fff" stroke-width="1.2"/></g></svg>`,
+      wN: `<svg class="piece-svg" viewBox="0 0 45 45"><g fill="#fff" stroke="#111" stroke-width="2" stroke-linejoin="round"><path d="M22 10c10.5 1 16.5 8 16 29H15c0-9 10-6.5 8-21"/><path d="M24 18c.38 2.91-5.55 7.37-8 9-3 2-2.82 4.34-5 4-1.042-.94 1.41-3.04 0-3-1 0 .19 1.23-1 2-1 0-4.003 1-4-4 0-2 6-12 6-12s1.89-1.9 2-3.5c-.73-.994-.5-2-.5-3 1-1 3 2.5 3 2.5h2s.78-1.992 2.5-3c1 0 1 3 1 3"/></g></svg>`,
+      bN: `<svg class="piece-svg" viewBox="0 0 45 45"><g fill="#1e242b" stroke="#000" stroke-width="2" stroke-linejoin="round"><path d="M22 10c10.5 1 16.5 8 16 29H15c0-9 10-6.5 8-21"/><path d="M24 18c.38 2.91-5.55 7.37-8 9-3 2-2.82 4.34-5 4-1.042-.94 1.41-3.04 0-3-1 0 .19 1.23-1 2-1 0-4.003 1-4-4 0-2 6-12 6-12s1.89-1.9 2-3.5c-.73-.994-.5-2-.5-3 1-1 3 2.5 3 2.5h2s.78-1.992 2.5-3c1 0 1 3 1 3"/><circle cx="14.5" cy="15.5" r="1.2" fill="#fff" stroke="none"/></g></svg>`,
+      wB: `<svg class="piece-svg" viewBox="0 0 45 45"><g fill="#fff" stroke="#111" stroke-width="2" stroke-linejoin="round"><path d="M9 36c3.39-.97 10.11.43 13.5-2 3.39 2.43 10.11 1.03 13.5 2 0 0 1.65.54 3 2-.68.97-1.65.99-3 .5-3.39-.97-10.11.46-13.5-1-3.39 1.46-10.11.03-13.5 1-1.354.49-2.323.47-3-.5 1.354-1.94 3-2 3-2z"/><path d="M15 32c2.5 2.5 12.5 2.5 15 0 .5-1.5 0-2 0-2 0-2.5-2.5-4-2.5-4 5.5-1.5 6-11.5-5-15.5-11 4-10.5 14-5 15.5 0 0-2.5 1.5-2.5 4 0 0-.5.5 0 2z"/><circle cx="22.5" cy="8" r="2.5"/></g></svg>`,
+      bB: `<svg class="piece-svg" viewBox="0 0 45 45"><g fill="#1e242b" stroke="#000" stroke-width="2" stroke-linejoin="round"><path d="M9 36c3.39-.97 10.11.43 13.5-2 3.39 2.43 10.11 1.03 13.5 2 0 0 1.65.54 3 2-.68.97-1.65.99-3 .5-3.39-.97-10.11.46-13.5-1-3.39 1.46-10.11.03-13.5 1-1.354.49-2.323.47-3-.5 1.354-1.94 3-2 3-2z"/><path d="M15 32c2.5 2.5 12.5 2.5 15 0 .5-1.5 0-2 0-2 0-2.5-2.5-4-2.5-4 5.5-1.5 6-11.5-5-15.5-11 4-10.5 14-5 15.5 0 0-2.5 1.5-2.5 4 0 0-.5.5 0 2z"/><circle cx="22.5" cy="8" r="2.5"/><path d="M22.5 15v5M20 17.5h5" stroke="#fff" stroke-width="1.5"/></g></svg>`,
+      wQ: `<svg class="piece-svg" viewBox="0 0 45 45"><g fill="#fff" stroke="#111" stroke-width="2" stroke-linejoin="round"><circle cx="6" cy="12" r="2.2"/><circle cx="14" cy="9" r="2.2"/><circle cx="22.5" cy="8" r="2.2"/><circle cx="31" cy="9" r="2.2"/><circle cx="39" cy="12" r="2.2"/><path d="M9 26c8.5-1.5 21-1.5 27 0l2-12-7 11V11l-5.5 13.5-3-15-3 15-5.5-14V25L7 14l2 12z"/><path d="M9 26c0 2 1.5 2 2.5 4 1 1.5 1 1 .5 3.5-1.5 1-1.5 2.5-1.5 2.5-1.5 1.5.5 2.5.5 2.5 6.5 1 16.5 1 23 0 0 0 1.5-1 0-2.5 0 0 .5-1.5-1-2.5-.5-2.5-.5-2 .5-3.5 1-2 2.5-2 2.5-4-8.5-1.5-18.5-1.5-27 0z"/></g></svg>`,
+      bQ: `<svg class="piece-svg" viewBox="0 0 45 45"><g fill="#1e242b" stroke="#000" stroke-width="2" stroke-linejoin="round"><circle cx="6" cy="12" r="2.2"/><circle cx="14" cy="9" r="2.2"/><circle cx="22.5" cy="8" r="2.2"/><circle cx="31" cy="9" r="2.2"/><circle cx="39" cy="12" r="2.2"/><path d="M9 26c8.5-1.5 21-1.5 27 0l2-12-7 11V11l-5.5 13.5-3-15-3 15-5.5-14V25L7 14l2 12z"/><path d="M9 26c0 2 1.5 2 2.5 4 1 1.5 1 1 .5 3.5-1.5 1-1.5 2.5-1.5 2.5-1.5 1.5.5 2.5.5 2.5 6.5 1 16.5 1 23 0 0 0 1.5-1 0-2.5 0 0 .5-1.5-1-2.5-.5-2.5-.5-2 .5-3.5 1-2 2.5-2 2.5-4-8.5-1.5-18.5-1.5-27 0z"/><path d="M11.5 30c3.5-1 18.5-1 22 0M12 33.5c6-1 15-1 21 0" stroke="#fff" stroke-width="1.2"/></g></svg>`,
+      wK: `<svg class="piece-svg" viewBox="0 0 45 45"><g fill="#fff" stroke="#111" stroke-width="2" stroke-linejoin="round"><path d="M22.5 11.63V6M20 8h5"/><path d="M22.5 25s4.5-7.5 3-10.5c0 0-1-2.5-3-2.5s-3 2.5-3 2.5c-1.5 3 3 10.5 3 10.5"/><path d="M11.5 37c5.5 3.5 15.5 3.5 21 0v-7s9-4.5 6-10.5c-4-6.5-13.5-3.5-16 4V27v-3.5c-3.5-7.5-13-10.5-16-4-3 6 5 10 5 10V37z"/></g></svg>`,
+      bK: `<svg class="piece-svg" viewBox="0 0 45 45"><g fill="#1e242b" stroke="#000" stroke-width="2" stroke-linejoin="round"><path d="M22.5 11.63V6M20 8h5"/><path d="M22.5 25s4.5-7.5 3-10.5c0 0-1-2.5-3-2.5s-3 2.5-3 2.5c-1.5 3 3 10.5 3 10.5"/><path d="M11.5 37c5.5 3.5 15.5 3.5 21 0v-7s9-4.5 6-10.5c-4-6.5-13.5-3.5-16 4V27v-3.5c-3.5-7.5-13-10.5-16-4-3 6 5 10 5 10V37z"/><path d="M11.5 30c5.5-3 15.5-3 21 0M11.5 33.5c5.5-3 15.5-3 21 0" stroke="#fff" stroke-width="1.2"/></g></svg>`
+    };
+
+    let chess = new Chess();
+    let myColor = 'w';
+    let currentRoomId = null;
+    let aiMode = false;
+    let selectedSq = null;
+    let legalTargets = [];
+    let lastMove = null;
+    let pendingPromo = null;
+    let youTime = 300;
+    let oppTime = 300;
+    let clockInterval = null;
+    let gameActive = false;
+
+    const urlRoom = new URLSearchParams(window.location.search).get('room');
+    if (urlRoom) {
+      socket.emit('chess_join_room', { roomId: urlRoom, name: playerName });
+    }
+
+    function showScreen(id) {
+      ['menu-screen', 'wait-screen', 'game-screen'].forEach((s) => {
+        document.getElementById(s).classList.toggle('hidden', s !== id);
+      });
+    }
+
+    function formatTime(sec) {
+      const m = Math.floor(Math.max(0, sec) / 60).toString().padStart(2, '0');
+      const s = (Math.max(0, sec) % 60).toString().padStart(2, '0');
+      return `${m}:${s}`;
+    }
+
+    function startClock() {
+      clearInterval(clockInterval);
+      clockInterval = setInterval(() => {
+        if (!gameActive) return;
+        const isMyTurn = chess.turn() === myColor;
+        if (isMyTurn) {
+          youTime--;
+          document.getElementById('you-clock').textContent = formatTime(youTime);
+          if (youTime <= 0) handleTimeOut(true);
+        } else {
+          oppTime--;
+          document.getElementById('opp-clock').textContent = formatTime(oppTime);
+          if (oppTime <= 0) handleTimeOut(false);
+        }
+      }, 1000);
+    }
+
+    function handleTimeOut(iLost) {
+      gameActive = false;
+      clearInterval(clockInterval);
+      const msg = iLost ? '⏰ Vaqt tugadi! Raqib gʻolib boʻldi.' : '🏆 Raqibning vaqti tugadi! Sen gʻolibsan!';
+      document.getElementById('status-text').textContent = msg;
+      setTimeout(() => alert(msg), 300);
+    }
+
+    function renderBoard() {
+      const boardEl = document.getElementById('chess-board');
+      const boardData = chess.board();
+      const files = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+      let html = '';
+
+      const rowOrder = myColor === 'w' ? [0,1,2,3,4,5,6,7] : [7,6,5,4,3,2,1,0];
+      const colOrder = myColor === 'w' ? [0,1,2,3,4,5,6,7] : [7,6,5,4,3,2,1,0];
+
+      const inCheck = chess.in_check();
+      const turnColor = chess.turn();
+
+      for (let rIdx = 0; rIdx < 8; rIdx++) {
+        const r = rowOrder[rIdx];
+        for (let cIdx = 0; cIdx < 8; cIdx++) {
+          const c = colOrder[cIdx];
+          const sqName = files[c] + (8 - r);
+          const isLight = (r + c) % 2 === 0;
+          const piece = boardData[r][c];
+
+          const isSelected = selectedSq === sqName;
+          const isLast = lastMove && (lastMove.from === sqName || lastMove.to === sqName);
+          const isKingInCheck = inCheck && piece && piece.type === 'k' && piece.color === turnColor;
+          const targetMove = legalTargets.find((m) => m.to === sqName);
+
+          let cls = `sq ${isLight ? 'light' : 'dark'}`;
+          if (isSelected) cls += ' selected';
+          if (isLast) cls += ' last-move';
+          if (isKingInCheck) cls += ' in-check';
+
+          let inner = '';
+          if (cIdx === 0) inner += `<span class="coord-rank" style="color:${isLight ? '#555' : '#ddd'}">${8 - r}</span>`;
+          if (rIdx === 7) inner += `<span class="coord-file" style="color:${isLight ? '#555' : '#ddd'}">${files[c]}</span>`;
+          if (piece) inner += PIECE_SVG[piece.color + piece.type.toUpperCase()];
+          if (targetMove) {
+            inner += targetMove.captured ? `<div class="hint-capture"></div>` : `<div class="hint-dot"></div>`;
+          }
+
+          html += `<div class="${cls}" onclick="onSquareClick('${sqName}')">${inner}</div>`;
+        }
+      }
+      boardEl.innerHTML = html;
+
+      const isMyTurn = chess.turn() === myColor;
+      document.getElementById('you-bar').classList.toggle('active-turn', isMyTurn && gameActive);
+      document.getElementById('opp-bar').classList.toggle('active-turn', !isMyTurn && gameActive);
+      document.getElementById('you-clock').classList.toggle('active-clock', isMyTurn && gameActive);
+      document.getElementById('opp-clock').classList.toggle('active-clock', !isMyTurn && gameActive);
+    }
+
+    function onSquareClick(sq) {
+      if (!gameActive || chess.turn() !== myColor) return;
+
+      const chosen = legalTargets.find((m) => m.to === sq);
+      if (chosen) {
+        if (chosen.flags.includes('p')) {
+          pendingPromo = { from: chosen.from, to: chosen.to };
+          document.getElementById('promo-modal').classList.remove('hidden');
+          return;
+        }
+        executeMove(chosen.from, chosen.to, 'q');
+        return;
+      }
+
+      const piece = chess.get(sq);
+      if (piece && piece.color === myColor) {
+        selectedSq = sq;
+        legalTargets = chess.moves({ square: sq, verbose: true });
+      } else {
+        selectedSq = null;
+        legalTargets = [];
+      }
+      renderBoard();
+    }
+
+    function confirmPromotion(pieceType) {
+      document.getElementById('promo-modal').classList.add('hidden');
+      if (pendingPromo) {
+        executeMove(pendingPromo.from, pendingPromo.to, pieceType);
+        pendingPromo = null;
+      }
+    }
+
+    function executeMove(from, to, promotion) {
+      const move = chess.move({ from, to, promotion });
+      if (!move) return;
+
+      selectedSq = null;
+      legalTargets = [];
+      lastMove = { from, to };
+      if (tg?.HapticFeedback) tg.HapticFeedback.impactOccurred('light');
+
+      const status = evaluateStatus();
+      renderBoard();
+
+      if (aiMode) {
+        if (gameActive) setTimeout(runChessAI, 450);
+      } else {
+        socket.emit('chess_move', {
+          roomId: currentRoomId,
+          fen: chess.fen(),
+          lastMove,
+          statusText: status.text,
+          gameOver: status.over,
+          winnerName: status.winner
+        });
+      }
+    }
+
+    function evaluateStatus() {
+      const statusEl = document.getElementById('status-text');
+      if (chess.in_checkmate()) {
+        gameActive = false;
+        clearInterval(clockInterval);
+        const winner = chess.turn() === myColor ? document.getElementById('opp-name').textContent : playerName;
+        const text = `🏆 MOT! Gʻolib: ${winner}`;
+        statusEl.textContent = text;
+        if (tg?.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
+        return { over: true, winner, text };
+      }
+      if (chess.in_draw() || chess.in_stalemate()) {
+        gameActive = false;
+        clearInterval(clockInterval);
+        const text = '🤝 Durang! Oʻyin teng tugadi.';
+        statusEl.textContent = text;
+        return { over: true, winner: 'Durang', text };
+      }
+      const turnText = chess.turn() === myColor ? '🟢 Sening navbating!' : '⏳ Raqib oʻylamoqda...';
+      const checkPrefix = chess.in_check() ? '⚠️ SHOH! ' : '';
+      const text = checkPrefix + turnText;
+      statusEl.textContent = text;
+      return { over: false, winner: null, text };
+    }
+
+    const PIECE_VALS = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 20000 };
+    function evaluateBoard(gameObj) {
+      const b = gameObj.board();
+      let score = 0;
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          const p = b[r][c];
+          if (!p) continue;
+          const centerBonus = (3.5 - Math.abs(3.5 - r)) + (3.5 - Math.abs(3.5 - c));
+          const val = PIECE_VALS[p.type] + centerBonus * 4;
+          score += p.color === 'w' ? val : -val;
+        }
+      }
+      return score;
+    }
+
+    function minimax(gameObj, depth, alpha, beta, isMax) {
+      if (depth === 0 || gameObj.game_over()) return evaluateBoard(gameObj);
+      const moves = gameObj.moves({ verbose: true });
+      moves.sort((a, b) => (b.captured ? 10 : 0) - (a.captured ? 10 : 0));
+
+      if (isMax) {
+        let maxEval = -Infinity;
+        for (const m of moves) {
+          gameObj.move(m);
+          const ev = minimax(gameObj, depth - 1, alpha, beta, false);
+          gameObj.undo();
+          maxEval = Math.max(maxEval, ev);
+          alpha = Math.max(alpha, ev);
+          if (beta <= alpha) break;
+        }
+        return maxEval;
+      } else {
+        let minEval = Infinity;
+        for (const m of moves) {
+          gameObj.move(m);
+          const ev = minimax(gameObj, depth - 1, alpha, beta, true);
+          gameObj.undo();
+          minEval = Math.min(minEval, ev);
+          beta = Math.min(beta, ev);
+          if (beta <= alpha) break;
+        }
+        return minEval;
+      }
+    }
+
+    function runChessAI() {
+      if (!gameActive || chess.turn() === myColor) return;
+      const depth = Number(document.getElementById('ai-level').value) || 2;
+      const moves = chess.moves({ verbose: true });
+      if (!moves.length) return;
+
+      let bestMove = moves[0];
+      let bestScore = Infinity;
+
+      moves.sort(() => Math.random() - 0.5);
+      for (const m of moves) {
+        chess.move(m);
+        const score = minimax(chess, depth - 1, -Infinity, Infinity, true);
+        chess.undo();
+        if (score < bestScore) {
+          bestScore = score;
+          bestMove = m;
+        }
+      }
+
+      chess.move(bestMove);
+      lastMove = { from: bestMove.from, to: bestMove.to };
+      evaluateStatus();
+      renderBoard();
+    }
+
+    function setupMatch(oppName, color, statusMsg) {
+      chess = new Chess();
+      myColor = color;
+      selectedSq = null;
+      legalTargets = [];
+      lastMove = null;
+      youTime = 300;
+      oppTime = 300;
+      gameActive = true;
+
+      showScreen('game-screen');
+      document.getElementById('you-name').textContent = playerName;
+      document.getElementById('opp-name').textContent = oppName;
+      document.getElementById('you-color-label').textContent = color === 'w' ? 'Oq donalar' : 'Qora donalar';
+      document.getElementById('opp-color-label').textContent = color === 'w' ? 'Qora donalar' : 'Oq donalar';
+      document.getElementById('you-icon').textContent = color === 'w' ? '♔' : '♚';
+      document.getElementById('opp-icon').textContent = color === 'w' ? '♚' : '♔';
+      document.getElementById('you-clock').textContent = '05:00';
+      document.getElementById('opp-clock').textContent = '05:00';
+      document.getElementById('status-text').textContent = statusMsg;
+
+      renderBoard();
+      startClock();
+    }
+
+    function startAI() {
+      aiMode = true;
+      const lvl = document.getElementById('ai-level').selectedOptions[0].text;
+      setupMatch(`🤖 ${lvl}`, 'w', '🟢 Sening navbating (Oqlar)!');
+    }
+
+    function findRandom() { aiMode = false; socket.emit('chess_find_random', { name: playerName }); }
+    function createRoom(isPublic) { aiMode = false; socket.emit('chess_create_room', { name: playerName, isPublic }); }
+
+    function joinByCode() {
+      const code = document.getElementById('join-code').value.trim();
+      if (code.length === 4) {
+        aiMode = false;
+        socket.emit('chess_join_room', { roomId: code, name: playerName });
+      }
+    }
+
+    function cancelWait() {
+      socket.emit('chess_cancel_search');
+      location.reload();
+    }
+
+    function shareInvite() {
+      const link = `https://t.me/${BOT_USERNAME}?startapp=chess_${currentRoomId}`;
+      const text = encodeURIComponent(`♟️ Shaxmatda 1v1 o'ynaymizmi? Xona kodi: ${currentRoomId}`);
+      const url = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${text}`;
+      if (tg) tg.openTelegramLink(url);
+      else window.open(url, '_blank');
+    }
+
+    function resignGame() {
+      if (!gameActive) return location.reload();
+      gameActive = false;
+      clearInterval(clockInterval);
+      if (aiMode) {
+        alert('🏳️ Sen taslim boʻlding. AI gʻolib!');
+        location.reload();
+      } else {
+        socket.emit('chess_resign', { roomId: currentRoomId });
+      }
+    }
+
+    socket.on('chess_lobbies_list', (list) => {
+      const box = document.getElementById('lobbies-list');
+      if (!list.length) { box.innerHTML = 'Hozircha ochiq xonalar yoʻq...'; return; }
+      box.innerHTML = list.map((r) => `
+        <div class="lobby-item">
+          <span>♟️ <strong>${r.hostName}</strong> (Kod: ${r.roomId})</span>
+          <button class="back-btn" style="background:var(--green); color:#000;"
+            onclick="aiMode=false; socket.emit('chess_join_room', { roomId: '${r.roomId}', name: playerName })">Kirish</button>
+        </div>
+      `).join('');
+    });
+
+    socket.on('chess_room_created', ({ roomId, isPublic }) => {
+      currentRoomId = roomId;
+      showScreen('wait-screen');
+      document.getElementById('wait-title').textContent = isPublic ? 'Ochiq shaxmat xonasi!' : 'Doʻst kutilmoqda...';
+      document.getElementById('wait-code').textContent = `Kod: ${roomId}`;
+      document.getElementById('wait-desc').textContent = 'Doʻsting shu kodni kiritsin yoki quyidagi tugma orqali havolani yubor:';
+      document.getElementById('share-btn').classList.remove('hidden');
+    });
+
+    socket.on('chess_searching', () => {
+      showScreen('wait-screen');
+      document.getElementById('wait-title').textContent = '🎲 Shaxmat raqibi qidirilmoqda...';
+      document.getElementById('wait-code').textContent = '⏳';
+      document.getElementById('wait-desc').textContent = 'Ikkinchi oʻyinchi kirishi bilan taxta ochiladi.';
+      document.getElementById('share-btn').classList.add('hidden');
+    });
+
+    socket.on('chess_start', ({ roomId, color, oppName }) => {
+      currentRoomId = roomId;
+      aiMode = false;
+      const msg = color === 'w' ? '🟢 Sening navbating (Oqlar)!' : '⏳ Raqib oqlar bilan yuradi...';
+      setupMatch(oppName, color, msg);
+    });
+
+    socket.on('chess_state', ({ fen, lastMove: lm, gameOver, winnerName }) => {
+      chess.load(fen);
+      lastMove = lm;
+      selectedSq = null;
+      legalTargets = [];
+      evaluateStatus();
+      renderBoard();
+
+      if (gameOver) {
+        gameActive = false;
+        clearInterval(clockInterval);
+        setTimeout(() => {
+          const msg = winnerName === 'Durang' ? '🤝 Oʻyin durang bilan tugadi!' : `🏆 Oʻyin tugadi! Gʻolib: ${winnerName}`;
+          if (tg) tg.showAlert(msg, () => location.reload());
+          else { alert(msg); location.reload(); }
+        }, 600);
+      }
+    });
+
+    socket.on('chess_game_over', ({ message }) => {
+      gameActive = false;
+      clearInterval(clockInterval);
+      if (tg) tg.showAlert(message, () => location.reload());
+      else { alert(message); location.reload(); }
+    });
+
+    socket.on('chess_error', (msg) => {
+      if (tg) tg.showAlert(msg);
+      else alert(msg);
+    });
+  </script>
+</body>
+</html>
