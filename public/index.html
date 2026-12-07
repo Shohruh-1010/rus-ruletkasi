@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Oʻyinlar Markazi</title>
+  <title>GameHub — Oʻyinlar Markazi</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
     :root {
@@ -20,31 +20,34 @@
       align-items: center; justify-content: center; padding: 16px;
     }
     .wrap { width: 100%; max-width: 420px; }
-    .header { text-align: center; margin-bottom: 20px; }
+    .header { text-align: center; margin-bottom: 18px; }
     .header h1 { font-size: 22px; font-weight: 800; letter-spacing: 0.4px; margin-bottom: 4px; }
     .header p { font-size: 13px; color: var(--muted); }
 
     .game-card {
       background: var(--card); border: 1px solid var(--border); border-radius: 18px;
-      padding: 16px; margin-bottom: 14px; cursor: pointer; display: flex; align-items: center;
+      padding: 15px; margin-bottom: 12px; cursor: pointer; display: flex; align-items: center;
       gap: 14px; transition: transform 0.14s, border-color 0.2s;
     }
     .game-card:active { transform: scale(0.97); }
     .game-card.roulette:hover { border-color: rgba(248, 81, 73, 0.65); }
     .game-card.chess:hover { border-color: rgba(227, 179, 65, 0.65); }
+    .game-card.checkers:hover { border-color: rgba(88, 166, 255, 0.65); }
 
     .icon-box {
-      width: 58px; height: 58px; border-radius: 15px; display: flex; align-items: center;
-      justify-content: center; font-size: 30px; flex-shrink: 0;
+      width: 56px; height: 56px; border-radius: 15px; display: flex; align-items: center;
+      justify-content: center; font-size: 28px; flex-shrink: 0;
     }
     .roulette .icon-box { background: rgba(248, 81, 73, 0.15); border: 1px solid rgba(248, 81, 73, 0.35); }
     .chess .icon-box { background: rgba(227, 179, 65, 0.15); border: 1px solid rgba(227, 179, 65, 0.35); }
+    .checkers .icon-box { background: rgba(88, 166, 255, 0.15); border: 1px solid rgba(88, 166, 255, 0.35); }
 
     .info { flex: 1; }
     .title-row { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
     .g-title { font-size: 16px; font-weight: 800; }
     .badge { font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 6px; }
     .badge-3d { background: rgba(248, 81, 73, 0.2); color: #ff7b72; }
+    .badge-pvp { background: rgba(227, 179, 65, 0.2); color: #e3b341; }
     .badge-new { background: rgba(63, 185, 80, 0.2); color: #56d364; }
     .g-desc { font-size: 12px; color: var(--muted); line-height: 1.4; }
     .arrow { font-size: 18px; color: var(--muted); font-weight: 700; }
@@ -53,7 +56,7 @@
 <body>
   <div class="wrap">
     <div class="header">
-      <h1>🎮 OʻYINLAR MARKAZI</h1>
+      <h1>🎮 GAMEHUB MARKAZI</h1>
       <p>Salom, <strong id="uname" style="color: var(--text);">Doʻstim</strong>! Qaysi oʻyinni oʻynaymiz?</p>
     </div>
 
@@ -74,9 +77,21 @@
       <div class="info">
         <div class="title-row">
           <span class="g-title">Taktik Shaxmat</span>
-          <span class="badge badge-new">YANGI</span>
+          <span class="badge badge-pvp">1v1 & AI</span>
         </div>
         <div class="g-desc">AI Grossmeyster, 1v1 PvP, ochiq lobbi xonalar va taxta skinlari inventari.</div>
+      </div>
+      <div class="arrow">›</div>
+    </div>
+
+    <div class="game-card checkers" onclick="openGame('/checkers.html')">
+      <div class="icon-box">⚪</div>
+      <div class="info">
+        <div class="title-row">
+          <span class="g-title">Oʻzbek Shashkasi</span>
+          <span class="badge badge-new">YANGI</span>
+        </div>
+        <div class="g-desc">Uchar Damka, majburiy urish zanjirlari, AI bot va doʻstlar bilan 1v1 duel.</div>
       </div>
       <div class="arrow">›</div>
     </div>
@@ -92,6 +107,8 @@
     const startParam = tg?.initDataUnsafe?.start_param || '';
     if (startParam.startsWith('chess_')) {
       window.location.replace('/chess.html?room=' + startParam.replace('chess_', ''));
+    } else if (startParam.startsWith('checkers_')) {
+      window.location.replace('/checkers.html?room=' + startParam.replace('checkers_', ''));
     } else if (startParam.startsWith('room_')) {
       window.location.replace('/roulette.html?room=' + startParam.replace('room_', ''));
     }
