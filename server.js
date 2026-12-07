@@ -69,13 +69,14 @@ app.post('/webhook', async (req, res) => {
       `🎮 <b>Assalomu alaykum, ${firstName}!</b>\n\n` +
       `<b>GameHub 🕹️</b> oʻyinlar markaziga xush kelibsan!\n\n` +
       `🔫 <b>Rus Ruletkasi 3D</b> — AI Diler yoki doʻsting bilan 1v1 duel.\n` +
-      `♟️ <b>Taktik Shaxmat</b> — AI Grossmeyster, 1v1 PvP va skinlar inventari.\n\n` +
+      `♟️ <b>Taktik Shaxmat</b> — AI Grossmeyster, 1v1 PvP va skinlar.\n` +
+      `⚪ <b>Oʻzbek Shashkasi</b> — Uchar Damka, AI va 1v1 duel.\n\n` +
       `👇 Oʻyinni tanlash uchun pastdagi tugmani bos:`;
 
     const keyboard = {
       inline_keyboard: [
         [{ text: '🎮 Oʻyinlar Markazini ochish', web_app: { url: APP_URL } }],
-        [{ text: '📤 Doʻstni 1v1 ga chaqirish', switch_inline_query: "Keling 1v1 o'ynaymiz! 🔫♟️" }]
+        [{ text: '📤 Doʻstni 1v1 ga chaqirish', switch_inline_query: "Keling 1v1 o'ynaymiz! 🔫♟️⚪" }]
       ]
     };
 
@@ -92,16 +93,16 @@ app.post('/webhook', async (req, res) => {
   }
 });
 
-// ================= 1. RUS RULETKASI XONALARI =================
-const rooms = {};
-let waitingRandom = null;
-
 function generateId(mapObj) {
   let id;
   do { id = Math.floor(1000 + Math.random() * 9000).toString(); }
   while (mapObj[id]);
   return id;
 }
+
+// ================= 1. RUS RULETKASI XONALARI =================
+const rooms = {};
+let waitingRandom = null;
 
 function loadMagazin(room) {
   const total = Math.floor(Math.random() * 3) + 4;
@@ -152,9 +153,20 @@ function getChessLobbies() {
     .map((r) => ({ roomId: r.id, hostName: r.players[0].name }));
 }
 
+// ================= 3. SHASHKA XONALARI =================
+const checkersRooms = {};
+let waitingCheckersRandom = null;
+
+function getCheckersLobbies() {
+  return Object.values(checkersRooms)
+    .filter((r) => r.isPublic && r.players.length === 1 && !r.started)
+    .map((r) => ({ roomId: r.id, hostName: r.players[0].name }));
+}
+
 io.on('connection', (socket) => {
   socket.emit('lobbies_list', getPublicLobbies());
   socket.emit('chess_lobbies_list', getChessLobbies());
+  socket.emit('checkers_lobbies_list', getCheckersLobbies());
 
   // --- RUS RULETKASI HODISALARI ---
   socket.on('get_lobbies', () => socket.emit('lobbies_list', getPublicLobbies()));
@@ -363,10 +375,95 @@ io.on('connection', (socket) => {
     }
   });
 
+  // --- SHASHKA HODISALARI ---
+  socket.on('checkers_get_lobbies', () => socket.emit('checkers_lobbies_list', getCheckersLobbies()));
+
+  socket.on('checkers_create_room', ({ name, isPublic, userId }) => {
+    const roomId = generateId(checkersRooms);
+    checkersRooms[roomId] = {
+      id: roomId, isPublic: Boolean(isPublic), started: false,
+      players: [{ id: socket.id, userId: userId || null, name: name || "O'yinchi 1" }]
+    };
+    socket.join('checkers_' + roomId);
+    socket.emit('checkers_room_created', { roomId, isPublic: Boolean(isPublic) });
+    if (isPublic) io.emit('checkers_lobbies_list', getCheckersLobbies());
+  });
+
+  socket.on('checkers_join_room', ({ roomId, name, userId }) => {
+    const room = checkersRooms[roomId];
+    if (!room) return socket.emit('checkers_error', 'Bunday shashka xonasi topilmadi!');
+    if (userId && room.players.some((p) => p.userId === userId)) {
+      return socket.emit('checkers_error', "Oʻz xonangga oʻzing kira olmaysan! Havolani doʻstingga yubor 😂");
+    }
+    if (room.players.length >= 2 || room.started) return socket.emit('checkers_error', "Xona to'lib bo'lgan!");
+
+    room.players.push({ id: socket.id, userId: userId || null, name: name || "O'yinchi 2" });
+    room.started = true;
+    socket.join('checkers_' + roomId);
+    io.emit('checkers_lobbies_list', getCheckersLobbies());
+
+    const p0White = Math.random() < 0.5;
+    io.to(room.players[0].id).emit('checkers_start', { roomId, color: p0White ? 'w' : 'b', oppName: room.players[1].name });
+    io.to(room.players[1].id).emit('checkers_start', { roomId, color: p0White ? 'b' : 'w', oppName: room.players[0].name });
+  });
+
+  socket.on('checkers_find_random', ({ name, userId }) => {
+    const cleanName = name || "O'yinchi";
+    if (waitingCheckersRandom && waitingCheckersRandom.id !== socket.id && io.sockets.sockets.get(waitingCheckersRandom.id)) {
+      if (userId && waitingCheckersRandom.userId === userId) {
+        waitingCheckersRandom = { id: socket.id, userId: userId || null, name: cleanName, socket };
+        return socket.emit('checkers_searching');
+      }
+      const p1 = waitingCheckersRandom;
+      waitingCheckersRandom = null;
+      const roomId = generateId(checkersRooms);
+      checkersRooms[roomId] = {
+        id: roomId, isPublic: false, started: true,
+        players: [
+          { id: p1.id, userId: p1.userId, name: p1.name },
+          { id: socket.id, userId: userId || null, name: cleanName }
+        ]
+      };
+      p1.socket.join('checkers_' + roomId);
+      socket.join('checkers_' + roomId);
+
+      const p0White = Math.random() < 0.5;
+      io.to(p1.id).emit('checkers_start', { roomId, color: p0White ? 'w' : 'b', oppName: cleanName });
+      io.to(socket.id).emit('checkers_start', { roomId, color: p0White ? 'b' : 'w', oppName: p1.name });
+    } else {
+      waitingCheckersRandom = { id: socket.id, userId: userId || null, name: cleanName, socket };
+      socket.emit('checkers_searching');
+    }
+  });
+
+  socket.on('checkers_cancel_search', () => {
+    if (waitingCheckersRandom && waitingCheckersRandom.id === socket.id) waitingCheckersRandom = null;
+  });
+
+  socket.on('checkers_move', ({ roomId, board, turn, lastMove, gameOver, winnerName }) => {
+    const room = checkersRooms[roomId];
+    if (!room) return;
+    io.to('checkers_' + roomId).emit('checkers_state', { board, turn, lastMove, gameOver, winnerName });
+    if (gameOver) delete checkersRooms[roomId];
+  });
+
+  socket.on('checkers_resign', ({ roomId }) => {
+    const room = checkersRooms[roomId];
+    if (!room) return;
+    const idx = room.players.findIndex((p) => p.id === socket.id);
+    if (idx !== -1) {
+      const loser = room.players[idx].name;
+      const winner = room.players[1 - idx]?.name || 'Raqib';
+      io.to('checkers_' + roomId).emit('checkers_game_over', { message: `🏳️ ${loser} taslim boʻldi! Gʻolib: ${winner}` });
+      delete checkersRooms[roomId];
+    }
+  });
+
   // --- UZILISHNI TOZALASH ---
   socket.on('disconnect', () => {
     if (waitingRandom && waitingRandom.id === socket.id) waitingRandom = null;
     if (waitingChessRandom && waitingChessRandom.id === socket.id) waitingChessRandom = null;
+    if (waitingCheckersRandom && waitingCheckersRandom.id === socket.id) waitingCheckersRandom = null;
 
     for (const [id, room] of Object.entries(rooms)) {
       const idx = room.players.findIndex((p) => p.id === socket.id);
@@ -382,9 +479,19 @@ io.on('connection', (socket) => {
       const idx = room.players.findIndex((p) => p.id === socket.id);
       if (idx !== -1) {
         const other = room.players[1 - idx];
-        if (other) io.to(other.id).emit('chess_game_over', "Raqib o'yindan chiqib ketdi — sen gʻolibsan!");
+        if (other) io.to(other.id).emit('chess_game_over', { message: "Raqib o'yindan chiqib ketdi — sen gʻolibsan!" });
         delete chessRooms[id];
         io.emit('chess_lobbies_list', getChessLobbies());
+      }
+    }
+
+    for (const [id, room] of Object.entries(checkersRooms)) {
+      const idx = room.players.findIndex((p) => p.id === socket.id);
+      if (idx !== -1) {
+        const other = room.players[1 - idx];
+        if (other) io.to(other.id).emit('checkers_game_over', { message: "Raqib o'yindan chiqib ketdi — sen gʻolibsan!" });
+        delete checkersRooms[id];
+        io.emit('checkers_lobbies_list', getCheckersLobbies());
       }
     }
   });
