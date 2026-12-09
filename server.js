@@ -68,15 +68,17 @@ app.post('/webhook', async (req, res) => {
     const welcomeText =
       `🎮 <b>Assalomu alaykum, ${firstName}!</b>\n\n` +
       `<b>GameHub 🕹️</b> oʻyinlar markaziga xush kelibsan!\n\n` +
-      `🔫 <b>Rus Ruletkasi 3D</b> — AI Diler yoki doʻsting bilan 1v1 duel.\n` +
-      `♟️ <b>Taktik Shaxmat</b> — AI Grossmeyster, 1v1 PvP va skinlar.\n` +
-      `⚪ <b>Oʻzbek Shashkasi</b> — Uchar Damka, AI va 1v1 duel.\n\n` +
+      `🔫 <b>Rus Ruletkasi 3D</b> — AI Diler yoki 1v1 duel.\n` +
+      `♟️ <b>Taktik Shaxmat</b> — AI Grossmeyster va 1v1 PvP.\n` +
+      `⚪ <b>Oʻzbek Shashkasi</b> — Uchar Damka va 1v1 duel.\n` +
+      `🚢 <b>Dengiz Jangi</b> — 10x10 kemalar jangi (1v1 & AI).\n` +
+      `🕵️ <b>Josus (Spy)</b> — 3–8 kishilik davra oʻyini.\n\n` +
       `👇 Oʻyinni tanlash uchun pastdagi tugmani bos:`;
 
     const keyboard = {
       inline_keyboard: [
         [{ text: '🎮 Oʻyinlar Markazini ochish', web_app: { url: APP_URL } }],
-        [{ text: '📤 Doʻstni 1v1 ga chaqirish', switch_inline_query: "Keling 1v1 o'ynaymiz! 🔫♟️⚪" }]
+        [{ text: '📤 Doʻstlarni chaqirish', switch_inline_query: "Keling GameHub'da o'ynaymiz! 🎮🔥" }]
       ]
     };
 
@@ -100,7 +102,7 @@ function generateId(mapObj) {
   return id;
 }
 
-// ================= 1. RUS RULETKASI XONALARI =================
+// ================= 1. RUS RULETKASI =================
 const rooms = {};
 let waitingRandom = null;
 
@@ -143,7 +145,7 @@ function broadcastState(room, log = '') {
   });
 }
 
-// ================= 2. SHAXMAT XONALARI =================
+// ================= 2. SHAXMAT =================
 const chessRooms = {};
 let waitingChessRandom = null;
 
@@ -153,7 +155,7 @@ function getChessLobbies() {
     .map((r) => ({ roomId: r.id, hostName: r.players[0].name }));
 }
 
-// ================= 3. SHASHKA XONALARI =================
+// ================= 3. SHASHKA =================
 const checkersRooms = {};
 let waitingCheckersRandom = null;
 
@@ -163,12 +165,33 @@ function getCheckersLobbies() {
     .map((r) => ({ roomId: r.id, hostName: r.players[0].name }));
 }
 
+// ================= 4. DENGIZ JANGI =================
+const bsRooms = {};
+let waitingBsRandom = null;
+
+function getBsLobbies() {
+  return Object.values(bsRooms)
+    .filter((r) => r.isPublic && r.players.length === 1 && !r.started)
+    .map((r) => ({ roomId: r.id, hostName: r.players[0].name }));
+}
+
+// ================= 5. JOSUS (SPY) =================
+const spyRooms = {};
+
+function getSpyLobbies() {
+  return Object.values(spyRooms)
+    .filter((r) => r.isPublic && !r.started && r.players.length < 8)
+    .map((r) => ({ roomId: r.id, hostName: r.players[0]?.name || 'Host', count: r.players.length }));
+}
+
 io.on('connection', (socket) => {
   socket.emit('lobbies_list', getPublicLobbies());
   socket.emit('chess_lobbies_list', getChessLobbies());
   socket.emit('checkers_lobbies_list', getCheckersLobbies());
+  socket.emit('bs_lobbies_list', getBsLobbies());
+  socket.emit('spy_lobbies_list', getSpyLobbies());
 
-  // --- RUS RULETKASI HODISALARI ---
+  // --- RUS RULETKASI ---
   socket.on('get_lobbies', () => socket.emit('lobbies_list', getPublicLobbies()));
 
   socket.on('create_room', ({ name, isPublic, userId }) => {
@@ -291,7 +314,7 @@ io.on('connection', (socket) => {
     broadcastState(room, log);
   });
 
-  // --- SHAXMAT HODISALARI ---
+  // --- SHAXMAT ---
   socket.on('chess_get_lobbies', () => socket.emit('chess_lobbies_list', getChessLobbies()));
 
   socket.on('chess_create_room', ({ name, isPublic, userId }) => {
@@ -375,7 +398,7 @@ io.on('connection', (socket) => {
     }
   });
 
-  // --- SHASHKA HODISALARI ---
+  // --- SHASHKA ---
   socket.on('checkers_get_lobbies', () => socket.emit('checkers_lobbies_list', getCheckersLobbies()));
 
   socket.on('checkers_create_room', ({ name, isPublic, userId }) => {
@@ -458,12 +481,231 @@ io.on('connection', (socket) => {
       delete checkersRooms[roomId];
     }
   });
+        // --- DENGIZ JANGI (BATTLESHIP) ---
+  socket.on('bs_get_lobbies', () => socket.emit('bs_lobbies_list', getBsLobbies()));
+
+  socket.on('bs_create_room', ({ name, isPublic, userId }) => {
+    const roomId = generateId(bsRooms);
+    bsRooms[roomId] = {
+      id: roomId, isPublic: Boolean(isPublic), started: false, turn: 0,
+      players: [{ id: socket.id, userId: userId || null, name: name || 'Kapitan 1', ships: null, shots: new Set(), alive: 10 }]
+    };
+    socket.join('bs_' + roomId);
+    socket.emit('bs_room_created', { roomId, isPublic: Boolean(isPublic) });
+    if (isPublic) io.emit('bs_lobbies_list', getBsLobbies());
+  });
+
+  socket.on('bs_join_room', ({ roomId, name, userId }) => {
+    const room = bsRooms[roomId];
+    if (!room) return socket.emit('bs_error', 'Bunday xona topilmadi!');
+    if (userId && room.players.some((p) => p.userId === userId)) {
+      return socket.emit('bs_error', "Oʻz xonangga oʻzing kira olmaysan! Havolani doʻstingga yubor 😂");
+    }
+    if (room.players.length >= 2 || room.started) return socket.emit('bs_error', "Xona to'lib bo'lgan!");
+
+    room.players.push({ id: socket.id, userId: userId || null, name: name || 'Kapitan 2', ships: null, shots: new Set(), alive: 10 });
+    room.started = true;
+    socket.join('bs_' + roomId);
+    io.emit('bs_lobbies_list', getBsLobbies());
+
+    io.to(room.players[0].id).emit('bs_setup_phase', { roomId, oppName: room.players[1].name });
+    io.to(room.players[1].id).emit('bs_setup_phase', { roomId, oppName: room.players[0].name });
+  });
+
+  socket.on('bs_find_random', ({ name, userId }) => {
+    const cleanName = name || 'Kapitan';
+    if (waitingBsRandom && waitingBsRandom.id !== socket.id && io.sockets.sockets.get(waitingBsRandom.id)) {
+      if (userId && waitingBsRandom.userId === userId) {
+        waitingBsRandom = { id: socket.id, userId: userId || null, name: cleanName, socket };
+        return socket.emit('bs_searching');
+      }
+      const p1 = waitingBsRandom;
+      waitingBsRandom = null;
+      const roomId = generateId(bsRooms);
+      bsRooms[roomId] = {
+        id: roomId, isPublic: false, started: true, turn: 0,
+        players: [
+          { id: p1.id, userId: p1.userId, name: p1.name, ships: null, shots: new Set(), alive: 10 },
+          { id: socket.id, userId: userId || null, name: cleanName, ships: null, shots: new Set(), alive: 10 }
+        ]
+      };
+      p1.socket.join('bs_' + roomId);
+      socket.join('bs_' + roomId);
+
+      io.to(p1.id).emit('bs_setup_phase', { roomId, oppName: cleanName });
+      io.to(socket.id).emit('bs_setup_phase', { roomId, oppName: p1.name });
+    } else {
+      waitingBsRandom = { id: socket.id, userId: userId || null, name: cleanName, socket };
+      socket.emit('bs_searching');
+    }
+  });
+
+  socket.on('bs_cancel_search', () => {
+    if (waitingBsRandom && waitingBsRandom.id === socket.id) waitingBsRandom = null;
+  });
+
+  socket.on('bs_ready', ({ roomId, ships }) => {
+    const room = bsRooms[roomId];
+    if (!room) return;
+    const player = room.players.find((p) => p.id === socket.id);
+    if (!player) return;
+
+    player.ships = ships.map((s) => ({ size: s.size, cells: s.cells, hits: 0, sunk: false }));
+    player.alive = player.ships.length;
+
+    if (room.players.length === 2 && room.players[0].ships && room.players[1].ships) {
+      room.turn = Math.floor(Math.random() * 2);
+      io.to(room.players[0].id).emit('bs_battle_start', { yourTurn: room.turn === 0 });
+      io.to(room.players[1].id).emit('bs_battle_start', { yourTurn: room.turn === 1 });
+    }
+  });
+
+  socket.on('bs_fire', ({ roomId, r, c }) => {
+    const room = bsRooms[roomId];
+    if (!room) return;
+    const pIdx = room.players.findIndex((p) => p.id === socket.id);
+    if (pIdx === -1 || room.turn !== pIdx) return;
+
+    const shooter = room.players[pIdx];
+    const targetPlayer = room.players[1 - pIdx];
+    const key = `${r},${c}`;
+    if (shooter.shots.has(key)) return;
+    shooter.shots.add(key);
+
+    const hitShip = targetPlayer.ships.find((s) => s.cells.some((sc) => sc.r === r && sc.c === c));
+    let result = 'miss';
+    let sunkCells = null;
+    let gameOver = false;
+    let winnerName = null;
+
+    if (hitShip) {
+      hitShip.hits++;
+      if (hitShip.hits >= hitShip.size) {
+        hitShip.sunk = true;
+        targetPlayer.alive--;
+        result = 'sunk';
+        sunkCells = hitShip.cells;
+        if (targetPlayer.alive <= 0) {
+          gameOver = true;
+          winnerName = shooter.name;
+        }
+      } else {
+        result = 'hit';
+      }
+    } else {
+      room.turn = 1 - pIdx;
+    }
+
+    io.to(shooter.id).emit('bs_shot_result', { shooterIsYou: true, r, c, result, sunkCells, gameOver, winnerName });
+    io.to(targetPlayer.id).emit('bs_shot_result', { shooterIsYou: false, r, c, result, sunkCells, gameOver, winnerName });
+
+    if (gameOver) delete bsRooms[roomId];
+  });
+
+  socket.on('bs_resign', ({ roomId }) => {
+    const room = bsRooms[roomId];
+    if (!room) return;
+    const idx = room.players.findIndex((p) => p.id === socket.id);
+    if (idx !== -1) {
+      const loser = room.players[idx].name;
+      const winner = room.players[1 - idx]?.name || 'Raqib';
+      io.to('bs_' + roomId).emit('bs_game_over', { message: `🏳️ ${loser} taslim boʻldi! Gʻolib: ${winner}` });
+      delete bsRooms[roomId];
+    }
+  });
+
+  // --- JOSUS (SPY) ---
+  socket.on('spy_get_lobbies', () => socket.emit('spy_lobbies_list', getSpyLobbies()));
+
+  socket.on('spy_create_room', ({ name, isPublic, userId }) => {
+    const roomId = generateId(spyRooms);
+    spyRooms[roomId] = {
+      id: roomId, isPublic: Boolean(isPublic), started: false, hostId: socket.id,
+      location: '', spyIds: [], votes: {},
+      players: [{ id: socket.id, userId: userId || null, name: name || 'Host' }]
+    };
+    socket.join('spy_' + roomId);
+    io.to('spy_' + roomId).emit('spy_lobby_update', {
+      roomId, hostId: spyRooms[roomId].hostId, players: spyRooms[roomId].players
+    });
+    if (isPublic) io.emit('spy_lobbies_list', getSpyLobbies());
+  });
+
+  socket.on('spy_join_room', ({ roomId, name, userId }) => {
+    const room = spyRooms[roomId];
+    if (!room) return socket.emit('spy_error', 'Bunday Josus xonasi topilmadi!');
+    if (userId && room.players.some((p) => p.userId === userId)) {
+      return socket.emit('spy_error', "Bu xonaga allaqachon kirgansan! Havolani doʻstlaringga yubor 😂");
+    }
+    if (room.started) return socket.emit('spy_error', "Oʻyin allaqachon boshlanib boʻlgan!");
+    if (room.players.length >= 8) return socket.emit('spy_error', "Xona toʻlgan (maksimum 8 kishi)!");
+
+    room.players.push({ id: socket.id, userId: userId || null, name: name || 'Agent' });
+    socket.join('spy_' + roomId);
+    io.emit('spy_lobbies_list', getSpyLobbies());
+    io.to('spy_' + roomId).emit('spy_lobby_update', {
+      roomId, hostId: room.hostId, players: room.players
+    });
+  });
+
+  socket.on('spy_start_game', ({ roomId, locations }) => {
+    const room = spyRooms[roomId];
+    if (!room || room.hostId !== socket.id || room.players.length < 3) return;
+
+    room.started = true;
+    room.votes = {};
+    room.location = locations[Math.floor(Math.random() * locations.length)];
+    const spyCount = room.players.length >= 7 ? 2 : 1;
+
+    const shuffled = [...room.players].sort(() => Math.random() - 0.5);
+    room.spyIds = shuffled.slice(0, spyCount).map((p) => p.id);
+
+    io.emit('spy_lobbies_list', getSpyLobbies());
+    room.players.forEach((p) => {
+      const isSpy = room.spyIds.includes(p.id);
+      io.to(p.id).emit('spy_game_started', {
+        isSpy,
+        location: isSpy ? null : room.location,
+        players: room.players
+      });
+    });
+  });
+
+  socket.on('spy_vote', ({ roomId, targetId }) => {
+    const room = spyRooms[roomId];
+    if (!room || !room.started) return;
+    room.votes[socket.id] = targetId;
+    io.to('spy_' + roomId).emit('spy_votes_update', { players: room.players, votes: room.votes });
+  });
+
+  socket.on('spy_guess_location', ({ roomId, location }) => {
+    const room = spyRooms[roomId];
+    if (!room || !room.started || !room.spyIds.includes(socket.id)) return;
+    const spyPlayer = room.players.find((p) => p.id === socket.id);
+    const won = location === room.location;
+    const msg = won
+      ? `🕵️ JOSUS (${spyPlayer?.name}) joyni toʻgʻri topdi: ${room.location}! Josus gʻolib!`
+      : `🎉 JOSUS (${spyPlayer?.name}) adashdi ("${location}" dedi)! Asl joy: ${room.location}. Tinch aholi gʻolib!`;
+    io.to('spy_' + roomId).emit('spy_round_over', { message: msg });
+    delete spyRooms[roomId];
+  });
+
+  socket.on('spy_reveal_all', ({ roomId }) => {
+    const room = spyRooms[roomId];
+    if (!room || room.hostId !== socket.id) return;
+    const spyNames = room.players.filter((p) => room.spyIds.includes(p.id)).map((p) => p.name).join(', ');
+    io.to('spy_' + roomId).emit('spy_round_over', {
+      message: `🛑 Raund tugadi!\n🕵️ Josus: ${spyNames}\n📍 Yashirin joy: ${room.location}`
+    });
+    delete spyRooms[roomId];
+  });
 
   // --- UZILISHNI TOZALASH ---
   socket.on('disconnect', () => {
     if (waitingRandom && waitingRandom.id === socket.id) waitingRandom = null;
     if (waitingChessRandom && waitingChessRandom.id === socket.id) waitingChessRandom = null;
     if (waitingCheckersRandom && waitingCheckersRandom.id === socket.id) waitingCheckersRandom = null;
+    if (waitingBsRandom && waitingBsRandom.id === socket.id) waitingBsRandom = null;
 
     for (const [id, room] of Object.entries(rooms)) {
       const idx = room.players.findIndex((p) => p.id === socket.id);
@@ -494,6 +736,32 @@ io.on('connection', (socket) => {
         io.emit('checkers_lobbies_list', getCheckersLobbies());
       }
     }
+
+    for (const [id, room] of Object.entries(bsRooms)) {
+      const idx = room.players.findIndex((p) => p.id === socket.id);
+      if (idx !== -1) {
+        const other = room.players[1 - idx];
+        if (other) io.to(other.id).emit('bs_game_over', { message: "Raqib o'yindan chiqib ketdi — sen gʻolibsan!" });
+        delete bsRooms[id];
+        io.emit('bs_lobbies_list', getBsLobbies());
+      }
+    }
+
+    for (const [id, room] of Object.entries(spyRooms)) {
+      const idx = room.players.findIndex((p) => p.id === socket.id);
+      if (idx !== -1) {
+        room.players.splice(idx, 1);
+        if (room.players.length === 0) {
+          delete spyRooms[id];
+        } else {
+          if (room.hostId === socket.id) room.hostId = room.players[0].id;
+          io.to('spy_' + id).emit('spy_lobby_update', {
+            roomId: id, hostId: room.hostId, players: room.players
+          });
+        }
+        io.emit('spy_lobbies_list', getSpyLobbies());
+      }
+    }
   });
 });
 
@@ -509,3 +777,4 @@ server.listen(PORT, async () => {
     }
   }
 });
+                       
