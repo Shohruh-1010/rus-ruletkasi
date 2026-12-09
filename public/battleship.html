@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Dengiz Jangi 1v1</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="/socket.io/socket.io.js"></script>
+  <style>
+    :root {
+      --bg: #080d14;
+      --card: #111926;
+      --card-2: #192436;
+      --border: #26354d;
+      --text: #f0f6fc;
+      --muted: #8b9bb4;
+      --blue: #38bdf8;
+      --green: #3fb950;
+      --red: #f85149;
+      --gold: #e3b341;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; user-select: none; }
+    body {
+      background: var(--bg); color: var(--text); min-height: 100vh;
+      display: flex; flex-direction: column; align-items: center; padding: 10px;
+    }
+    .container { width: 100%; max-width: 440px; }
+
+    .topbar {
+      display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 6px;
+    }
+    .nav-btn {
+      background: var(--card); border: 1px solid var(--border); color: var(--text);
+      padding: 6px 10px; border-radius: 10px; font-size: 11.5px; font-weight: 700; cursor: pointer;
+    }
+    .nav-btn:active { transform: scale(0.95); }
+    .title { font-size: 14px; font-weight: 800; letter-spacing: 0.3px; }
+
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+      padding: 13px; margin-bottom: 10px;
+    }
+    .btn {
+      width: 100%; padding: 12px; border: none; border-radius: 11px; font-size: 14px;
+      font-weight: 700; cursor: pointer; color: #fff; margin-bottom: 8px;
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary { background: var(--blue); color: #080d14; }
+    .btn-success { background: var(--green); color: #080d14; }
+    .btn-gold { background: var(--gold); color: #080d14; }
+    .btn-secondary { background: var(--card-2); border: 1px solid var(--border); }
+    .btn-danger { background: rgba(248, 81, 73, 0.2); border: 1px solid rgba(248, 81, 73, 0.5); color: #ff7b72; }
+    .row { display: flex; gap: 8px; }
+    input[type="text"] {
+      width: 100%; padding: 11px; border-radius: 10px; border: 1px solid var(--border);
+      background: var(--bg); color: var(--text); font-size: 14px; text-align: center;
+    }
+    .hidden { display: none !important; }
+
+    .grid-10 {
+      display: grid; grid-template-columns: repeat(10, 1fr); grid-template-rows: repeat(10, 1fr);
+      width: 100%; aspect-ratio: 1 / 1; background: #0c1829;
+      border: 2px solid #2b4466; border-radius: 10px; overflow: hidden;
+    }
+    .cell {
+      border: 1px solid rgba(56, 189, 248, 0.14);
+      display: flex; align-items: center; justify-content: center;
+      position: relative; cursor: pointer; font-size: 14px; font-weight: 800;
+    }
+    .cell:active { background: rgba(56, 189, 248, 0.18); }
+    .cell.ship {
+      background: linear-gradient(135deg, #3b82f6, #1d4ed8);
+      border-color: #60a5fa;
+    }
+    .cell.hit {
+      background: rgba(248, 81, 73, 0.28);
+    }
+    .cell.hit::after {
+      content: "🔥"; font-size: 14px;
+    }
+    .cell.sunk {
+      background: rgba(248, 81, 73, 0.55);
+      border-color: #ff7b72;
+    }
+    .cell.sunk::after {
+      content: "💥"; font-size: 14px;
+    }
+    .cell.miss::after {
+      content: ""; width: 6px; height: 6px; border-radius: 50%;
+      background: rgba(148, 163, 184, 0.65);
+    }
+
+    .mini-wrap {
+      display: flex; align-items: center; justify-content: space-between;
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+      padding: 8px 10px; margin-bottom: 8px; gap: 10px;
+    }
+    .mini-grid {
+      display: grid; grid-template-columns: repeat(10, 1fr); grid-template-rows: repeat(10, 1fr);
+      width: 112px; height: 112px; flex-shrink: 0; background: #0c1829;
+      border: 1.5px solid #2b4466; border-radius: 6px; overflow: hidden;
+    }
+    .mini-cell {
+      border: 0.5px solid rgba(56, 189, 248, 0.1);
+    }
+    .mini-cell.ship { background: #3b82f6; }
+    .mini-cell.hit, .mini-cell.sunk { background: #ef4444; }
+    .mini-cell.miss { background: #334155; }
+
+    .status-strip {
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+      padding: 8px; text-align: center; font-size: 12.5px; font-weight: 700; color: var(--gold);
+      margin-bottom: 8px;
+    }
+    .lobby-item {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 13px;
+    }
+    .lobby-item:last-child { border-bottom: none; }
+    .fleet-pills {
+      display: flex; flex-wrap: wrap; gap: 5px; justify-content: center; margin-bottom: 8px;
+    }
+    .f-pill {
+      font-size: 11px; padding: 3px 8px; border-radius: 6px;
+      background: var(--card-2); border: 1px solid var(--border); color: var(--blue); font-weight: 700;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="topbar">
+      <button class="nav-btn" onclick="window.location.href='/'">‹ Menyu</button>
+      <div class="title">🚢 DENGIZ JANGI</div>
+      <div style="display:flex; gap:5px;">
+        <button class="nav-btn" onclick="window.location.href='/chess.html'">♟️</button>
+        <button class="nav-btn" onclick="window.location.href='/spy.html'">🕵️</button>
+      </div>
+    </div>
+
+    <!-- 1. ASOSIY MENYU -->
+    <div id="menu-screen">
+      <div class="card">
+        <p style="font-size: 12.5px; color: var(--muted); margin-bottom: 10px;">
+          Salom, <strong id="player-name" style="color: var(--text);">Kapitan</strong>! 10x10 flot jangiga tayyormisan?
+        </p>
+        <button class="btn btn-primary" onclick="findRandom()">🎲 Random raqib (1v1 PvP)</button>
+        <div class="row">
+          <button class="btn btn-success" onclick="createRoom(false)">🔒 Doʻst bilan 1v1</button>
+          <button class="btn btn-secondary" onclick="createRoom(true)">🌐 Ochiq xona</button>
+        </div>
+        <button class="btn btn-gold" style="margin-bottom: 0;" onclick="startAI()">🤖 AI Admiral bilan oʻynash</button>
+      </div>
+
+      <div class="card">
+        <div class="row">
+          <input type="text" id="join-code" maxlength="4" placeholder="4 xonali xona kodi" />
+          <button class="btn btn-primary" style="width: 100px; margin-bottom: 0;" onclick="joinByCode()">Kirish</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+          <span style="font-size: 12.5px; font-weight: 700;">📋 Ochiq dengiz xonalari</span>
+          <button class="nav-btn" onclick="socket.emit('bs_get_lobbies')">Yangilash</button>
+        </div>
+        <div id="lobbies-list" style="font-size: 12.5px; color: var(--muted);">Hozircha ochiq xonalar yoʻq...</div>
+      </div>
+    </div>
+
+    <!-- 2. KUTISH EKRANI -->
+    <div id="wait-screen" class="card hidden" style="text-align: center;">
+      <h3 id="wait-title" style="margin-bottom: 6px;">Raqib kutilmoqda...</h3>
+      <p id="wait-code" style="font-size: 28px; font-weight: 800; color: var(--blue); margin: 10px 0;"></p>
+      <p id="wait-desc" style="font-size: 12.5px; color: var(--muted); margin-bottom: 14px;"></p>
+      <button id="share-btn" class="btn btn-success hidden" onclick="shareInvite()">📤 Doʻstga Telegramda yuborish</button>
+      <button class="btn btn-secondary" style="margin-bottom: 0;" onclick="cancelWait()">Bekor qilish</button>
+    </div>
+
+    <!-- 3. KEMALARNI JOYLASHTIRISH EKRANI -->
+    <div id="setup-screen" class="hidden">
+      <div class="card" style="padding: 10px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+          <span style="font-size:12.5px; font-weight:800;">⚓ Kemalarni joylashtir (<span id="ships-left-count">10</span>/10)</span>
+          <button class="nav-btn" id="orient-btn" onclick="toggleOrient()">Yoʻnalish: Gorizontal ➡️</button>
+        </div>
+        <div class="fleet-pills" id="remaining-pills"></div>
+        <div class="grid-10" id="setup-grid"></div>
+        <div class="row" style="margin-top: 8px;">
+          <button class="btn btn-secondary" style="margin-bottom:0;" onclick="autoPlace()">🎲 Avto-joylash</button>
+          <button class="btn btn-danger" style="margin-bottom:0;" onclick="clearSetup()">🗑️ Tozalash</button>
+        </div>
+        <button id="ready-btn" class="btn btn-success" style="margin-top:8px; margin-bottom:0;" onclick="confirmFleet()">✅ Jangni boshlash!</button>
+      </div>
+    </div>
+
+    <!-- 4. JANG EKRANI -->
+    <div id="battle-screen" class="hidden">
+      <div class="mini-wrap">
+        <div class="mini-grid" id="my-mini-grid"></div>
+        <div style="flex:1;">
+          <div style="font-size:13px; font-weight:800; margin-bottom:4px;">
+            🆚 <span id="opp-name">Raqib</span>
+          </div>
+          <div style="font-size:11.5px; color:var(--muted); line-height:1.5;">
+            🛡️ Sening kemalaring: <strong id="my-ships-alive" style="color:var(--green);">10</strong> ta<br/>
+            🎯 Raqib kemalari: <strong id="opp-ships-alive" style="color:var(--red);">10</strong> ta
+          </div>
+        </div>
+      </div>
+
+      <div class="status-strip" id="battle-status">🟢 Sening navbating — raqib hududiga zarba ber!</div>
+
+      <div class="grid-10" id="enemy-grid"></div>
+
+      <div class="row" style="margin-top: 8px;">
+        <button class="btn btn-danger" style="margin-bottom: 0;" onclick="resignGame()">🏳️ Taslim boʻlish</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const tg = window.Telegram?.WebApp;
+    if (tg) { tg.ready(); tg.expand(); }
+
+    const socket = io();
+    const BOT_USERNAME = 'uz_game_hub_bot';
+    const tgUser = tg?.initDataUnsafe?.user;
+    const playerName = tgUser?.first_name || 'Kapitan_' + Math.floor(Math.random() * 999);
+    const playerUserId = tgUser?.id || null;
+    document.getElementById('player-name').textContent = playerName;
+
+    const FLEET_TEMPLATE = [4, 3, 3, 2, 2, 2, 1, 1, 1, 1];
+    let currentRoomId = null;
+    let aiMode = false;
+    let horizontal = true;
+
+    // Setup state
+    let myShips = []; // [{size, cells: [{r, c}]}]
+    let remainingSizes = [...FLEET_TEMPLATE];
+
+    // Battle state
+    let myBoard = []; // 10x10: 'empty' | 'ship' | 'hit' | 'miss' | 'sunk'
+    let enemyBoard = []; // 10x10: 'empty' | 'hit' | 'miss' | 'sunk'
+    let aiShips = [];
+    let isMyTurn = false;
+    let gameActive = false;
+    let myAliveCount = 10;
+    let oppAliveCount = 10;
+    let aiHitQueue = [];
+
+    function playFx(type) {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type === 'hit' ? 'sawtooth' : 'sine';
+        osc.frequency.setValueAtTime(type === 'hit' ? 140 : 320, ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(type === 'hit' ? 35 : 90, ctx.currentTime + 0.22);
+        gain.gain.setValueAtTime(0.3, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.22);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.22);
+      } catch (e) {}
+    }
+
+    const urlRoom = new URLSearchParams(window.location.search).get('room');
+    if (urlRoom) {
+      socket.emit('bs_join_room', { roomId: urlRoom, name: playerName, userId: playerUserId });
+    }
+
+    function showScreen(id) {
+      ['menu-screen', 'wait-screen', 'setup-screen', 'battle-screen'].forEach((s) => {
+        document.getElementById(s).classList.toggle('hidden', s !== id);
+      });
+    }
+
+    // ================= KEMALARNI JOYLASHTIRISH LOGIKASI =================
+    function canPlaceShip(shipsList, r, c, size, isHoriz) {
+      const cells = [];
+      for (let i = 0; i < size; i++) {
+        const nr = isHoriz ? r : r + i;
+        const nc = isHoriz ? c + i : c;
+        if (nr < 0 || nr > 9 || nc < 0 || nc > 9) return null;
+        cells.push({ r: nr, c: nc });
+      }
+      for (const cell of cells) {
+        for (const s of shipsList) {
+          for (const sc of s.cells) {
+            if (Math.abs(sc.r - cell.r) <= 1 && Math.abs(sc.c - cell.c) <= 1) {
+              return null;
+            }
+          }
+        }
+      }
+      return cells;
+    }
+
+    function generateRandomFleet() {
+      while (true) {
+        const placed = [];
+        let ok = true;
+        for (const size of FLEET_TEMPLATE) {
+          let found = false;
+          for (let tries = 0; tries < 200; tries++) {
+            const isHoriz = Math.random() < 0.5;
+            const r = Math.floor(Math.random() * 10);
+            const c = Math.floor(Math.random() * 10);
+            const cells = canPlaceShip(placed, r, c, size, isHoriz);
+            if (cells) {
+              placed.push({ size, cells, hits: 0, sunk: false });
+              found = true;
+              break;
+            }
+          }
+          if (!found) { ok = false; break; }
+        }
+        if (ok) return placed;
+      }
+    }
+
+    function openSetupScreen() {
+      autoPlace();
+      showScreen('setup-screen');
+    }
+
+    function toggleOrient() {
+      horizontal = !horizontal;
+      document.getElementById('orient-btn').textContent = horizontal ? 'Yoʻnalish: Gorizontal ➡️' : 'Yoʻnalish: Vertikal ⬇️';
+    }
+
+    function autoPlace() {
+      myShips = generateRandomFleet();
+      remainingSizes = [];
+      renderSetupGrid();
+    }
+
+    function clearSetup() {
+      myShips = [];
+      remainingSizes = [...FLEET_TEMPLATE];
+      renderSetupGrid();
+    }
+
+    function onSetupCellClick(r, c) {
+      // Agar kema ustiga bosilsa — olib tashlaymiz
+      const existingIdx = myShips.findIndex((s) => s.cells.some((sc) => sc.r === r && sc.c === c));
+      if (existingIdx !== -1) {
+        const removed = myShips.splice(existingIdx, 1)[0];
+        remainingSizes.push(removed.size);
+        remainingSizes.sort((a, b) => b - a);
+        renderSetupGrid();
+        return;
+      }
+
+      if (remainingSizes.length === 0) return;
+      const nextSize = remainingSizes[0];
+      const cells = canPlaceShip(myShips, r, c, nextSize, horizontal);
+      if (cells) {
+        myShips.push({ size: nextSize, cells, hits: 0, sunk: false });
+        remainingSizes.shift();
+        renderSetupGrid();
+      } else if (tg?.HapticFeedback) {
+        tg.HapticFeedback.notificationOccurred('warning');
+      }
+    }
+
+    function renderSetupGrid() {
+      const grid = document.getElementById('setup-grid');
+      const shipSet = new Set();
+      myShips.forEach((s) => s.cells.forEach((sc) => shipSet.add(`${sc.r},${sc.c}`)));
+
+      let html = '';
+      for (let r = 0; r < 10; r++) {
+        for (let c = 0; c < 10; c++) {
+          const hasShip = shipSet.has(`${r},${c}`);
+          html += `<div class="cell ${hasShip ? 'ship' : ''}" onclick="onSetupCellClick(${r}, ${c})"></div>`;
+        }
+      }
+      grid.innerHTML = html;
+
+      document.getElementById('ships-left-count').textContent = myShips.length;
+      document.getElementById('ready-btn').disabled = remainingSizes.length > 0;
+      const pillsBox = document.getElementById('remaining-pills');
+      if (remainingSizes.length === 0) {
+        pillsBox.innerHTML = `<span class="f-pill" style="color:var(--green); border-color:var(--green);">✅ Barcha 10 ta kema tayyor!</span>`;
+      } else {
+        pillsBox.innerHTML = remainingSizes.map((sz) => `<span class="f-pill">${'🟦'.repeat(sz)}</span>`).join('');
+      }
+    }
+
+    function confirmFleet() {
+      if (remainingSizes.length > 0) return;
+      myBoard = Array.from({ length: 10 }, () => Array(10).fill('empty'));
+      enemyBoard = Array.from({ length: 10 }, () => Array(10).fill('empty'));
+      myShips.forEach((s) => s.cells.forEach((sc) => { myBoard[sc.r][sc.c] = 'ship'; }));
+      myAliveCount = 10;
+      oppAliveCount = 10;
+
+      if (aiMode) {
+        aiShips = generateRandomFleet();
+        aiHitQueue = [];
+        isMyTurn = true;
+        gameActive = true;
+        document.getElementById('opp-name').textContent = '🤖 AI Admiral';
+        document.getElementById('battle-status').textContent = '🟢 Sening navbating — raqib hududiga zarba ber!';
+        showScreen('battle-screen');
+        renderBattleGrids();
+      } else {
+        document.getElementById('ready-btn').disabled = true;
+        document.getElementById('ready-btn').textContent = '⏳ Raqib kemalarini joylashtirmoqda...';
+        socket.emit('bs_ready', { roomId: currentRoomId, ships: myShips });
+      }
+    }
+
+    // ================= JANG LOGIKASI =================
+    function markHalo(boardArr, shipCells) {
+      for (const sc of shipCells) {
+        for (let dr = -1; dr <= 1; dr++) {
+          for (let dc = -1; dc <= 1; dc++) {
+            const nr = sc.r + dr, nc = sc.c + dc;
+            if (nr >= 0 && nr <= 9 && nc >= 0 && nc <= 9 && boardArr[nr][nc] === 'empty') {
+              boardArr[nr][nc] = 'miss';
+            }
+          }
+        }
+      }
+    }
+
+    function renderBattleGrids() {
+      const mini = document.getElementById('my-mini-grid');
+      let mHtml = '';
+      for (let r = 0; r < 10; r++) {
+        for (let c = 0; c < 10; c++) {
+          mHtml += `<div class="mini-cell ${myBoard[r][c]}"></div>`;
+        }
+      }
+      mini.innerHTML = mHtml;
+
+      const enemyEl = document.getElementById('enemy-grid');
+      let eHtml = '';
+      for (let r = 0; r < 10; r++) {
+        for (let c = 0; c < 10; c++) {
+          const st = enemyBoard[r][c];
+          eHtml += `<div class="cell ${st}" onclick="fireAt(${r}, ${c})"></div>`;
+        }
+      }
+      enemyEl.innerHTML = eHtml;
+
+      document.getElementById('my-ships-alive').textContent = myAliveCount;
+      document.getElementById('opp-ships-alive').textContent = oppAliveCount;
+    }
+
+    function fireAt(r, c) {
+      if (!gameActive || !isMyTurn) return;
+      if (enemyBoard[r][c] !== 'empty') return;
+
+      if (aiMode) {
+        handlePlayerShotVsAI(r, c);
+      } else {
+        isMyTurn = false;
+        socket.emit('bs_fire', { roomId: currentRoomId, r, c });
+      }
+    }
+
+    function handlePlayerShotVsAI(r, c) {
+      const hitShip = aiShips.find((s) => s.cells.some((sc) => sc.r === r && sc.c === c));
+      if (hitShip) {
+        enemyBoard[r][c] = 'hit';
+        hitShip.hits++;
+        playFx('hit');
+        if (tg?.HapticFeedback) tg.HapticFeedback.impactOccurred('heavy');
+
+        if (hitShip.hits === hitShip.size) {
+          hitShip.sunk = true;
+          hitShip.cells.forEach((sc) => { enemyBoard[sc.r][sc.c] = 'sunk'; });
+          markHalo(enemyBoard, hitShip.cells);
+          oppAliveCount--;
+          document.getElementById('battle-status').textContent = `💥 Kema choʻktirildi! Yana sen otasan!`;
+        } else {
+          document.getElementById('battle-status').textContent = `🔥 Aniq zarba! Yana sen otasan!`;
+        }
+
+        renderBattleGrids();
+        if (oppAliveCount === 0) {
+          gameActive = false;
+          document.getElementById('battle-status').textContent = `🏆 GʻALABA! AI flotini toʻliq yoʻq qilding!`;
+          setTimeout(() => { alert('🏆 Tabriklayman! Dengiz jangida gʻolib boʻlding!'); location.reload(); }, 600);
+        }
+      } else {
+        enemyBoard[r][c] = 'miss';
+        playFx('miss');
+        isMyTurn = false;
+        document.getElementById('battle-status').textContent = `💨 Tegmadi! AI Admiral otmoqda...`;
+        renderBattleGrids();
+        setTimeout(runAITurn, 650);
+      }
+    }
+
+    function runAITurn() {
+      if (!gameActive || isMyTurn) return;
+
+      let target = null;
+      while (aiHitQueue.length > 0) {
+        const cand = aiHitQueue.shift();
+        if (cand.r >= 0 && cand.r <= 9 && cand.c >=
