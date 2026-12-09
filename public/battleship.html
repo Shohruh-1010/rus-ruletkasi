@@ -504,4 +504,214 @@
       let target = null;
       while (aiHitQueue.length > 0) {
         const cand = aiHitQueue.shift();
-        if (cand.r >= 0 && cand.r <= 9 && cand.c >=
+        if (cand.r >= 0 && cand.r <= 9 && cand.c >= 0 && cand.c <= 9) {
+          const st = myBoard[cand.r][cand.c];
+          if (st === 'empty' || st === 'ship') {
+            target = cand;
+            break;
+          }
+        }
+      }
+
+      if (!target) {
+        const available = [];
+        for (let r = 0; r < 10; r++) {
+          for (let c = 0; c < 10; c++) {
+            if (myBoard[r][c] === 'empty' || myBoard[r][c] === 'ship') available.push({ r, c });
+          }
+        }
+        if (!available.length) return;
+        target = available[Math.floor(Math.random() * available.length)];
+      }
+
+      const { r, c } = target;
+      const hitShip = myShips.find((s) => s.cells.some((sc) => sc.r === r && sc.c === c));
+      if (hitShip) {
+        myBoard[r][c] = 'hit';
+        hitShip.hits++;
+        playFx('hit');
+
+        if (hitShip.hits === hitShip.size) {
+          hitShip.sunk = true;
+          hitShip.cells.forEach((sc) => { myBoard[sc.r][sc.c] = 'sunk'; });
+          markHalo(myBoard, hitShip.cells);
+          aiHitQueue = [];
+          myAliveCount--;
+          document.getElementById('battle-status').textContent = `💥 AI kemangni choʻktirdi! Yana AI otmoqda...`;
+        } else {
+          aiHitQueue.push({ r: r - 1, c }, { r: r + 1, c }, { r, c: c - 1 }, { r, c: c + 1 });
+          document.getElementById('battle-status').textContent = `🔥 AI senga zarba berdi! Yana AI otmoqda...`;
+        }
+
+        renderBattleGrids();
+        if (myAliveCount === 0) {
+          gameActive = false;
+          document.getElementById('battle-status').textContent = `💀 Magʻlubiyat! AI barcha kemalaringni choʻktirdi.`;
+          setTimeout(() => { alert('💀 AI gʻolib boʻldi! Qayta urinib koʻr.'); location.reload(); }, 600);
+          return;
+        }
+        setTimeout(runAITurn, 750);
+      } else {
+        myBoard[r][c] = 'miss';
+        playFx('miss');
+        isMyTurn = true;
+        document.getElementById('battle-status').textContent = `🟢 AI xato otdi — endi sening navbating!`;
+        renderBattleGrids();
+      }
+    }
+
+    // ================= LOBBI VA PVP SOCKET =================
+    function startAI() {
+      aiMode = true;
+      openSetupScreen();
+    }
+
+    function findRandom() { aiMode = false; socket.emit('bs_find_random', { name: playerName, userId: playerUserId }); }
+    function createRoom(isPublic) { aiMode = false; socket.emit('bs_create_room', { name: playerName, isPublic, userId: playerUserId }); }
+
+    function joinByCode() {
+      const code = document.getElementById('join-code').value.trim();
+      if (code.length === 4) {
+        aiMode = false;
+        socket.emit('bs_join_room', { roomId: code, name: playerName, userId: playerUserId });
+      }
+    }
+
+    function cancelWait() {
+      socket.emit('bs_cancel_search');
+      location.reload();
+    }
+
+    function shareInvite() {
+      const link = `https://t.me/${BOT_USERNAME}?startapp=bs_${currentRoomId}`;
+      const text = encodeURIComponent(`🚢 Dengiz Jangida 1v1 o'ynaymizmi? Xona kodi: ${currentRoomId}`);
+      const url = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${text}`;
+      if (tg) tg.openTelegramLink(url);
+      else window.open(url, '_blank');
+    }
+
+    function resignGame() {
+      if (!gameActive) return location.reload();
+      gameActive = false;
+      if (aiMode) {
+        alert('🏳️ Sen taslim boʻlding!');
+        location.reload();
+      } else {
+        socket.emit('bs_resign', { roomId: currentRoomId });
+      }
+    }
+
+    socket.on('bs_lobbies_list', (list) => {
+      const box = document.getElementById('lobbies-list');
+      if (!list.length) { box.innerHTML = 'Hozircha ochiq xonalar yoʻq...'; return; }
+      box.innerHTML = list.map((r) => `
+        <div class="lobby-item">
+          <span>🚢 <strong>${r.hostName}</strong> (Kod: ${r.roomId})</span>
+          <button class="nav-btn" style="background:var(--green); color:#000;"
+            onclick="aiMode=false; socket.emit('bs_join_room', { roomId: '${r.roomId}', name: playerName, userId: playerUserId })">Kirish</button>
+        </div>
+      `).join('');
+    });
+
+    socket.on('bs_room_created', ({ roomId, isPublic }) => {
+      currentRoomId = roomId;
+      showScreen('wait-screen');
+      document.getElementById('wait-title').textContent = isPublic ? 'Ochiq dengiz xonasi!' : 'Doʻst kutilmoqda...';
+      document.getElementById('wait-code').textContent = `Kod: ${roomId}`;
+      document.getElementById('wait-desc').textContent = 'Doʻsting shu kodni kiritsin yoki havola orqali kirsin:';
+      document.getElementById('share-btn').classList.remove('hidden');
+    });
+
+    socket.on('bs_searching', () => {
+      showScreen('wait-screen');
+      document.getElementById('wait-title').textContent = '🎲 Raqib qidirilmoqda...';
+      document.getElementById('wait-code').textContent = '⏳';
+      document.getElementById('wait-desc').textContent = 'Ikkinchi kapitan kirishi bilan kemalar joylashtiriladi.';
+      document.getElementById('share-btn').classList.add('hidden');
+    });
+
+    socket.on('bs_setup_phase', ({ roomId, oppName }) => {
+      currentRoomId = roomId;
+      aiMode = false;
+      document.getElementById('opp-name').textContent = oppName;
+      document.getElementById('ready-btn').textContent = '✅ Jangni boshlash!';
+      openSetupScreen();
+    });
+
+    socket.on('bs_battle_start', ({ yourTurn }) => {
+      isMyTurn = yourTurn;
+      gameActive = true;
+      showScreen('battle-screen');
+      document.getElementById('battle-status').textContent = isMyTurn
+        ? '🟢 Sening navbating — raqib hududiga zarba ber!'
+        : '⏳ Raqib zarba bermoqda...';
+      renderBattleGrids();
+    });
+
+    socket.on('bs_shot_result', ({ shooterIsYou, r, c, result, sunkCells, gameOver, winnerName }) => {
+      if (shooterIsYou) {
+        if (result === 'miss') {
+          enemyBoard[r][c] = 'miss';
+          playFx('miss');
+          isMyTurn = false;
+          document.getElementById('battle-status').textContent = '💨 Tegmadi! Raqib otmoqda...';
+        } else if (result === 'hit') {
+          enemyBoard[r][c] = 'hit';
+          playFx('hit');
+          isMyTurn = true;
+          document.getElementById('battle-status').textContent = '🔥 Aniq zarba! Yana sen otasan!';
+        } else if (result === 'sunk') {
+          sunkCells.forEach((sc) => { enemyBoard[sc.r][sc.c] = 'sunk'; });
+          markHalo(enemyBoard, sunkCells);
+          oppAliveCount--;
+          playFx('hit');
+          isMyTurn = true;
+          document.getElementById('battle-status').textContent = '💥 Raqib kemasi choʻktirildi! Yana sen otasan!';
+        }
+      } else {
+        if (result === 'miss') {
+          myBoard[r][c] = 'miss';
+          playFx('miss');
+          isMyTurn = true;
+          document.getElementById('battle-status').textContent = '🟢 Raqib xato otdi — sening navbating!';
+        } else if (result === 'hit') {
+          myBoard[r][c] = 'hit';
+          playFx('hit');
+          isMyTurn = false;
+          document.getElementById('battle-status').textContent = '🔥 Raqib senga tegizdi! Yana raqib otmoqda...';
+        } else if (result === 'sunk') {
+          sunkCells.forEach((sc) => { myBoard[sc.r][sc.c] = 'sunk'; });
+          markHalo(myBoard, sunkCells);
+          myAliveCount--;
+          playFx('hit');
+          isMyTurn = false;
+          document.getElementById('battle-status').textContent = '💥 Kemang choʻktirildi! Yana raqib otmoqda...';
+        }
+      }
+
+      renderBattleGrids();
+
+      if (gameOver) {
+        gameActive = false;
+        const msg = `🏆 Jang tugadi! Gʻolib: ${winnerName}`;
+        document.getElementById('battle-status').textContent = msg;
+        setTimeout(() => {
+          if (tg) tg.showAlert(msg, () => location.reload());
+          else { alert(msg); location.reload(); }
+        }, 500);
+      }
+    });
+
+    socket.on('bs_game_over', ({ message }) => {
+      gameActive = false;
+      if (tg) tg.showAlert(message, () => location.reload());
+      else { alert(message); location.reload(); }
+    });
+
+    socket.on('bs_error', (msg) => {
+      if (tg) tg.showAlert(msg);
+      else alert(msg);
+    });
+  </script>
+</body>
+</html>
