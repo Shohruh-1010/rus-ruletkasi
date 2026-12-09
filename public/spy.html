@@ -455,4 +455,43 @@
       }
 
       localIdx = 0;
-      
+      localRevealed = false;
+      updateLocalPassUI();
+      showScreen('local-pass-screen');
+    }
+
+    function updateLocalPassUI() {
+      document.getElementById('local-step-title').textContent = `${localIdx + 1}-oʻyinchi (${localIdx + 1}/${localRoles.length})`;
+      document.getElementById('local-secret-box').classList.add('hidden');
+      document.getElementById('local-action-btn').textContent = '👁️ Kartani koʻrish';
+      document.getElementById('local-action-btn').className = 'btn btn-purple';
+    }
+
+    function nextLocalStep() {
+      if (!localRevealed) {
+        localRevealed = true;
+        const role = localRoles[localIdx];
+        const isSpy = role === 'SPY';
+        document.getElementById('local-role-text').textContent = isSpy ? '🕵️ SEN JOSUSSAN!' : role;
+        document.getElementById('local-role-text').style.color = isSpy ? 'var(--red)' : 'var(--green)';
+        document.getElementById('local-role-sub').textContent = isSpy
+          ? 'Boshqalarga sezdirmay joyni topishga harakat qil!'
+          : 'Shu joydasan — oradagi Josusni top!';
+        document.getElementById('local-secret-box').classList.remove('hidden');
+        document.getElementById('local-action-btn').textContent =
+          localIdx + 1 < localRoles.length ? '🙈 Yashir va keyingisiga uzat ➡️' : '🔥 Muhokamani boshlash!';
+        document.getElementById('local-action-btn').className = 'btn btn-success';
+      } else {
+        localRevealed = false;
+        localIdx++;
+        if (localIdx < localRoles.length) {
+          updateLocalPassUI();
+        } else {
+          alert('🕵️ Barcha kartalar tarqatildi! Endi bir-biringizga savol berib Josusni topinglar!');
+          showScreen('menu-screen');
+        }
+      }
+    }
+  </script>
+</body>
+</html>
