@@ -17,39 +17,44 @@
     body {
       background: radial-gradient(circle at top, #131b29 0%, var(--bg) 70%);
       color: var(--text); min-height: 100vh; display: flex; flex-direction: column;
-      align-items: center; justify-content: center; padding: 16px;
+      align-items: center; justify-content: center; padding: 14px;
     }
     .wrap { width: 100%; max-width: 420px; }
-    .header { text-align: center; margin-bottom: 18px; }
-    .header h1 { font-size: 22px; font-weight: 800; letter-spacing: 0.4px; margin-bottom: 4px; }
-    .header p { font-size: 13px; color: var(--muted); }
+    .header { text-align: center; margin-bottom: 14px; }
+    .header h1 { font-size: 21px; font-weight: 800; letter-spacing: 0.4px; margin-bottom: 3px; }
+    .header p { font-size: 12.5px; color: var(--muted); }
 
     .game-card {
-      background: var(--card); border: 1px solid var(--border); border-radius: 18px;
-      padding: 15px; margin-bottom: 12px; cursor: pointer; display: flex; align-items: center;
-      gap: 14px; transition: transform 0.14s, border-color 0.2s;
+      background: var(--card); border: 1px solid var(--border); border-radius: 16px;
+      padding: 12px 14px; margin-bottom: 10px; cursor: pointer; display: flex; align-items: center;
+      gap: 12px; transition: transform 0.14s, border-color 0.2s;
     }
     .game-card:active { transform: scale(0.97); }
     .game-card.roulette:hover { border-color: rgba(248, 81, 73, 0.65); }
     .game-card.chess:hover { border-color: rgba(227, 179, 65, 0.65); }
-    .game-card.checkers:hover { border-color: rgba(88, 166, 255, 0.65); }
+    .game-card.checkers:hover { border-color: rgba(63, 185, 80, 0.65); }
+    .game-card.battleship:hover { border-color: rgba(56, 189, 248, 0.65); }
+    .game-card.spy:hover { border-color: rgba(168, 85, 247, 0.65); }
 
     .icon-box {
-      width: 56px; height: 56px; border-radius: 15px; display: flex; align-items: center;
-      justify-content: center; font-size: 28px; flex-shrink: 0;
+      width: 50px; height: 50px; border-radius: 14px; display: flex; align-items: center;
+      justify-content: center; font-size: 25px; flex-shrink: 0;
     }
     .roulette .icon-box { background: rgba(248, 81, 73, 0.15); border: 1px solid rgba(248, 81, 73, 0.35); }
     .chess .icon-box { background: rgba(227, 179, 65, 0.15); border: 1px solid rgba(227, 179, 65, 0.35); }
-    .checkers .icon-box { background: rgba(88, 166, 255, 0.15); border: 1px solid rgba(88, 166, 255, 0.35); }
+    .checkers .icon-box { background: rgba(63, 185, 80, 0.15); border: 1px solid rgba(63, 185, 80, 0.35); }
+    .battleship .icon-box { background: rgba(56, 189, 248, 0.15); border: 1px solid rgba(56, 189, 248, 0.35); }
+    .spy .icon-box { background: rgba(168, 85, 247, 0.15); border: 1px solid rgba(168, 85, 247, 0.35); }
 
     .info { flex: 1; }
-    .title-row { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
-    .g-title { font-size: 16px; font-weight: 800; }
-    .badge { font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 6px; }
+    .title-row { display: flex; align-items: center; gap: 6px; margin-bottom: 3px; }
+    .g-title { font-size: 15px; font-weight: 800; }
+    .badge { font-size: 9.5px; font-weight: 800; padding: 2px 6px; border-radius: 6px; }
     .badge-3d { background: rgba(248, 81, 73, 0.2); color: #ff7b72; }
     .badge-pvp { background: rgba(227, 179, 65, 0.2); color: #e3b341; }
-    .badge-new { background: rgba(63, 185, 80, 0.2); color: #56d364; }
-    .g-desc { font-size: 12px; color: var(--muted); line-height: 1.4; }
+    .badge-new { background: rgba(56, 189, 248, 0.2); color: #38bdf8; }
+    .badge-party { background: rgba(168, 85, 247, 0.2); color: #c084fc; }
+    .g-desc { font-size: 11.5px; color: var(--muted); line-height: 1.35; }
     .arrow { font-size: 18px; color: var(--muted); font-weight: 700; }
   </style>
 </head>
@@ -67,7 +72,7 @@
           <span class="g-title">Rus Ruletkasi</span>
           <span class="badge badge-3d">3D</span>
         </div>
-        <div class="g-desc">AI Diler yoki doʻsting bilan 1v1 taktik duellar, Lupa va 3D qurol animatsiyasi.</div>
+        <div class="g-desc">AI Diler yoki doʻsting bilan 1v1 taktik duellar va 3D qurol animatsiyasi.</div>
       </div>
       <div class="arrow">›</div>
     </div>
@@ -79,7 +84,7 @@
           <span class="g-title">Taktik Shaxmat</span>
           <span class="badge badge-pvp">1v1 & AI</span>
         </div>
-        <div class="g-desc">AI Grossmeyster, 1v1 PvP, ochiq lobbi xonalar va taxta skinlari inventari.</div>
+        <div class="g-desc">AI Grossmeyster, 1v1 PvP, ochiq lobbi xonalar va taxta skinlari.</div>
       </div>
       <div class="arrow">›</div>
     </div>
@@ -89,9 +94,33 @@
       <div class="info">
         <div class="title-row">
           <span class="g-title">Oʻzbek Shashkasi</span>
-          <span class="badge badge-new">YANGI</span>
+          <span class="badge badge-pvp">1v1 & AI</span>
         </div>
-        <div class="g-desc">Uchar Damka, majburiy urish zanjirlari, AI bot va doʻstlar bilan 1v1 duel.</div>
+        <div class="g-desc">Uchar Damka, majburiy urish zanjirlari, AI bot va 1v1 duel.</div>
+      </div>
+      <div class="arrow">›</div>
+    </div>
+
+    <div class="game-card battleship" onclick="openGame('/battleship.html')">
+      <div class="icon-box">🚢</div>
+      <div class="info">
+        <div class="title-row">
+          <span class="g-title">Dengiz Jangi</span>
+          <span class="badge badge-new">YANGI 1v1</span>
+        </div>
+        <div class="g-desc">10x10 kemalar jangi, Avto-joylash, AI Admiral va doʻst bilan 1v1.</div>
+      </div>
+      <div class="arrow">›</div>
+    </div>
+
+    <div class="game-card spy" onclick="openGame('/spy.html')">
+      <div class="icon-box">🕵️</div>
+      <div class="info">
+        <div class="title-row">
+          <span class="g-title">Josus (Spy)</span>
+          <span class="badge badge-party">3–8 KISHI</span>
+        </div>
+        <div class="g-desc">Doʻstlar davrasida maxfiy joy va Josusni topish oʻyini (Onlayn & 1 telefon).</div>
       </div>
       <div class="arrow">›</div>
     </div>
@@ -109,6 +138,10 @@
       window.location.replace('/chess.html?room=' + startParam.replace('chess_', ''));
     } else if (startParam.startsWith('checkers_')) {
       window.location.replace('/checkers.html?room=' + startParam.replace('checkers_', ''));
+    } else if (startParam.startsWith('bs_')) {
+      window.location.replace('/battleship.html?room=' + startParam.replace('bs_', ''));
+    } else if (startParam.startsWith('spy_')) {
+      window.location.replace('/spy.html?room=' + startParam.replace('spy_', ''));
     } else if (startParam.startsWith('room_')) {
       window.location.replace('/roulette.html?room=' + startParam.replace('room_', ''));
     }
