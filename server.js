@@ -711,6 +711,84 @@ io.on('connection', (socket) => {
       'doctor',
       ...Array(n - mCount - 2).fill('citizen')
     ].sort(() => Math.random() - 0.5);
+        room.players.forEach((p, idx) => {
+      p.role = rolesDeck[idx];
+      p.alive = true;
+    });
+    room.started = true;
+    room.phase = 'briefing';
+    room.readyPlayers = new Set();
 
-    room.players.forEach((p, idx) => {
-      p.role = rolesDeck
+    io.emit('mafia_lobbies_list', getMafiaLobbies());
+    const mafiaIds = room.players.filter((p) => p.role === 'mafia').map((p) => p.id);
+    const pubPlayers = publicMafiaPlayers(room, false);
+
+    room.players.forEach((p) => {
+      io.to(p.id).emit('mafia_briefing', {
+        myRole: p.role,
+        allies: p.role === 'mafia' ? mafiaIds : [],
+        players: pubPlayers,
+        readyIds: []
+      });
+    });
+  });
+
+  socket.on('mafia_player_ready', ({ roomId }) => {
+    const room = mafiaRooms[roomId];
+    if (!room || room.phase !== 'briefing') return;
+    if (!room.players.some((p) => p.id === socket.id)) return;
+
+    room.readyPlayers.add(socket.id);
+    const readyArr = Array.from(room.readyPlayers);
+    io.to('mafia_' + roomId).emit('mafia_ready_update', { readyIds: readyArr });
+
+    const allReady = room.players.every((p) => room.readyPlayers.has(p.id));
+    if (allReady) {
+      setTimeout(() => beginMafiaNightOne(roomId), 600);
+    }
+  });
+
+  socket.on('mafia_night_action', ({ roomId, targetId }) => {
+    const room = mafiaRooms[roomId];
+    if (!room || room.phase !== 'night') return;
+    const actor = room.players.find((p) => p.id === socket.id && p.alive);
+    const target = room.players.find((p) => p.id === targetId && p.alive);
+    if (!actor || !target) return;
+
+    if (actor.role === 'mafia') {
+      room.nightActions.mafiaVotes[actor.id] = targetId;
+    } else if (actor.role === 'doctor') {
+      room.nightActions.doctorTarget = targetId;
+      room.nightActions.doctorDone = true;
+    } else if (actor.role === 'detective' && !room.nightActions.detectiveDone) {
+      room.nightActions.detectiveDone = true;
+      const isMafia = target.role === 'mafia';
+      if (isMafia) actor.checksFound++;
+      socket.emit('mafia_detective_result', { targetId: target.id, targetName: target.name, isMafia });
+    }
+
+    const aliveMafias = room.players.filter((p) => p.alive && p.role === 'mafia');
+    const allMafiasDone = aliveMafias.every((m) => room.nightActions.mafiaVotes[m.id]);
+    const docNeeded = room.players.some((p) => p.alive && p.role === 'doctor');
+    const detNeeded = room.players.some((p) => p.alive && p.role === 'detective');
+
+    if (allMafiasDone && (!docNeeded || room.nightActions.doctorDone) && (!detNeeded || room.nightActions.detectiveDone)) {
+      setTimeout(() => resolveMafiaNight(roomId), 1800);
+    }
+  });
+
+  socket.on('mafia_day_vote', ({ roomId, targetId }) => {
+    const room = mafiaRooms[roomId];
+    if (!room || room.phase !== 'day') return;
+    const voter = room.players.find((p) => p.id === socket.id && p.alive);
+    if (!voter) return;
+
+    room.dayVotes[voter.id] = targetId;
+    io.to('mafia_' + roomId).emit('mafia_vote_update', { votes: room.dayVotes });
+
+    const aliveCount = room.players.filter((p) => p.alive).length;
+    if (Object.keys(room.dayVotes).length >= aliveCount) {
+      setTimeout(() => resolveMafiaDay(roomId), 1000);
+    }
+  });
+  
