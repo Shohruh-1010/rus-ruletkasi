@@ -34,7 +34,7 @@
     .game-card.chess:hover { border-color: rgba(227, 179, 65, 0.65); }
     .game-card.checkers:hover { border-color: rgba(63, 185, 80, 0.65); }
     .game-card.battleship:hover { border-color: rgba(56, 189, 248, 0.65); }
-    .game-card.spy:hover { border-color: rgba(168, 85, 247, 0.65); }
+    .game-card.mafia:hover { border-color: rgba(168, 85, 247, 0.65); }
 
     .icon-box {
       width: 50px; height: 50px; border-radius: 14px; display: flex; align-items: center;
@@ -44,7 +44,7 @@
     .chess .icon-box { background: rgba(227, 179, 65, 0.15); border: 1px solid rgba(227, 179, 65, 0.35); }
     .checkers .icon-box { background: rgba(63, 185, 80, 0.15); border: 1px solid rgba(63, 185, 80, 0.35); }
     .battleship .icon-box { background: rgba(56, 189, 248, 0.15); border: 1px solid rgba(56, 189, 248, 0.35); }
-    .spy .icon-box { background: rgba(168, 85, 247, 0.15); border: 1px solid rgba(168, 85, 247, 0.35); }
+    .mafia .icon-box { background: rgba(168, 85, 247, 0.15); border: 1px solid rgba(168, 85, 247, 0.35); }
 
     .info { flex: 1; }
     .title-row { display: flex; align-items: center; gap: 6px; margin-bottom: 3px; }
@@ -106,21 +106,21 @@
       <div class="info">
         <div class="title-row">
           <span class="g-title">Dengiz Jangi</span>
-          <span class="badge badge-new">YANGI 1v1</span>
+          <span class="badge badge-new">1v1 & AI</span>
         </div>
         <div class="g-desc">10x10 kemalar jangi, Avto-joylash, AI Admiral va doʻst bilan 1v1.</div>
       </div>
       <div class="arrow">›</div>
     </div>
 
-    <div class="game-card spy" onclick="openGame('/spy.html')">
-      <div class="icon-box">🕵️</div>
+    <div class="game-card mafia" onclick="openGame('/mafia.html')">
+      <div class="icon-box">🎭</div>
       <div class="info">
         <div class="title-row">
-          <span class="g-title">Josus (Spy)</span>
-          <span class="badge badge-party">3–8 KISHI</span>
+          <span class="g-title">Mafiya (Grafik)</span>
+          <span class="badge badge-party">4–10 KISHI</span>
         </div>
-        <div class="g-desc">Doʻstlar davrasida maxfiy joy va Josusni topish oʻyini (Onlayn & 1 telefon).</div>
+        <div class="g-desc">Mafiya, Komissar, Doktor va Tinch aholi — tun/tong animatsiya va titullar!</div>
       </div>
       <div class="arrow">›</div>
     </div>
@@ -140,8 +140,8 @@
       window.location.replace('/checkers.html?room=' + startParam.replace('checkers_', ''));
     } else if (startParam.startsWith('bs_')) {
       window.location.replace('/battleship.html?room=' + startParam.replace('bs_', ''));
-    } else if (startParam.startsWith('spy_')) {
-      window.location.replace('/spy.html?room=' + startParam.replace('spy_', ''));
+    } else if (startParam.startsWith('mafia_')) {
+      window.location.replace('/mafia.html?room=' + startParam.replace('mafia_', ''));
     } else if (startParam.startsWith('room_')) {
       window.location.replace('/roulette.html?room=' + startParam.replace('room_', ''));
     }
