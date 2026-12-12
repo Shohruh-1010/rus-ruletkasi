@@ -4,380 +4,17 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Mafiya 4–10 kishi</title>
-  <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <script src="/socket.io/socket.io.js"></script>
-  <style>
-    :root {
-      --bg: #080a10;
-      --card: #121622;
-      --card-2: #1a2032;
-      --border: #283149;
-      --text: #f0f6fc;
-      --muted: #8b949e;
-      --red: #f85149;
-      --blue: #38bdf8;
-      --green: #3fb950;
-      --gold: #f59e0b;
-      --purple: #a855f7;
-    }
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; user-select: none; }
-    body {
-      background: var(--bg); color: var(--text); min-height: 100vh;
-      display: flex; flex-direction: column; align-items: center; padding: 10px;
-      overflow-x: hidden;
-    }
-    .container { width: 100%; max-width: 440px; position: relative; z-index: 2; }
-    #fx-canvas {
-      position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 99;
-    }
-
-    .topbar {
-      display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 6px;
-    }
-    .nav-btn {
-      background: var(--card); border: 1px solid var(--border); color: var(--text);
-      padding: 6px 10px; border-radius: 10px; font-size: 11.5px; font-weight: 700; cursor: pointer;
-    }
-    .nav-btn:active { transform: scale(0.95); }
-    .title { font-size: 14px; font-weight: 800; letter-spacing: 0.4px; }
-
-    .card {
-      background: var(--card); border: 1px solid var(--border); border-radius: 15px;
-      padding: 13px; margin-bottom: 10px;
-    }
-    .btn {
-      width: 100%; padding: 12px; border: none; border-radius: 11px; font-size: 14px;
-      font-weight: 700; cursor: pointer; color: #fff; margin-bottom: 8px;
-    }
-    .btn:active { transform: scale(0.97); }
-    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
-    .btn-red { background: linear-gradient(135deg, #ef4444, #b91c1c); }
-    .btn-success { background: var(--green); color: #080a10; }
-    .btn-blue { background: var(--blue); color: #080a10; }
-    .btn-gold { background: var(--gold); color: #080a10; }
-    .btn-secondary { background: var(--card-2); border: 1px solid var(--border); }
-    .row { display: flex; gap: 8px; }
-    input[type="text"], select {
-      width: 100%; padding: 11px; border-radius: 10px; border: 1px solid var(--border);
-      background: var(--bg); color: var(--text); font-size: 14px; text-align: center;
-    }
-    .hidden { display: none !important; }
-
-    /* ================= TEZKOR QO'LLANMA (BRIEFING) ================= */
-    .brief-role-box {
-      background: linear-gradient(145deg, #1b2236, #111624);
-      border: 1.5px solid rgba(56, 189, 248, 0.45);
-      border-radius: 15px; padding: 14px; text-align: center; margin-bottom: 10px;
-    }
-    .rule-step {
-      display: flex; align-items: flex-start; gap: 10px;
-      background: var(--card-2); border: 1px solid var(--border);
-      border-radius: 11px; padding: 9px 10px; margin-bottom: 7px;
-    }
-    .rule-step:last-child { margin-bottom: 0; }
-    .step-ico { font-size: 20px; line-height: 1.2; flex-shrink: 0; }
-    .step-txt { font-size: 12px; color: var(--muted); line-height: 1.4; }
-    .step-txt strong { color: var(--text); }
-    .ready-chip {
-      display: flex; justify-content: space-between; align-items: center;
-      padding: 6px 8px; border-bottom: 1px solid var(--border); font-size: 12.5px;
-    }
-    .ready-chip:last-child { border-bottom: none; }
-
-    /* ================= GRAFIK SHAHAR SAHNASI ================= */
-    .visual-stage {
-      position: relative; width: 100%; border-radius: 18px; overflow: hidden;
-      border: 1.5px solid var(--border); padding: 12px; margin-bottom: 10px;
-      transition: background 1s ease, border-color 0.8s ease;
-    }
-    .visual-stage.night-sky {
-      background: radial-gradient(circle at 80% 18%, #1e293b 0%, #090d16 65%, #04060a 100%);
-      border-color: rgba(56, 189, 248, 0.35);
-    }
-    .visual-stage.day-sky {
-      background: radial-gradient(circle at 50% 12%, #451a03 0%, #1c1917 55%, #0f172a 100%);
-      border-color: rgba(245, 158, 11, 0.45);
-    }
-
-    .sky-header {
-      display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;
-    }
-    .celestial {
-      display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 800;
-    }
-    .orb {
-      width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center;
-      justify-content: center; font-size: 17px;
-      animation: floatOrb 3s ease-in-out infinite;
-    }
-    .night-sky .orb { background: rgba(56, 189, 248, 0.16); box-shadow: 0 0 14px rgba(56, 189, 248, 0.45); }
-    .day-sky .orb { background: rgba(245, 158, 11, 0.22); box-shadow: 0 0 16px rgba(245, 158, 11, 0.55); }
-    @keyframes floatOrb { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
-
-    .stage-timer {
-      background: rgba(0, 0, 0, 0.45); border: 1px solid rgba(255, 255, 255, 0.14);
-      padding: 4px 10px; border-radius: 9px; font-size: 14px; font-weight: 900;
-      font-variant-numeric: tabular-nums; color: var(--gold);
-    }
-
-    .town-grid {
-      display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; position: relative; z-index: 2;
-    }
-    .avatar-card {
-      background: rgba(18, 22, 34, 0.85); border: 1.5px solid var(--border);
-      border-radius: 13px; padding: 8px 9px; display: flex; align-items: center; gap: 8px;
-      position: relative; cursor: pointer; transition: transform 0.15s, border-color 0.25s, box-shadow 0.25s;
-    }
-    .avatar-card:active { transform: scale(0.96); }
-    .avatar-card.dead { opacity: 0.45; filter: grayscale(1); border-style: dashed; cursor: default; }
-    .avatar-card.selected-target { border-color: var(--red); box-shadow: 0 0 14px rgba(248, 81, 73, 0.45); }
-    .avatar-card.selected-heal { border-color: var(--green); box-shadow: 0 0 14px rgba(63, 185, 80, 0.45); }
-    .avatar-card.selected-check { border-color: var(--blue); box-shadow: 0 0 14px rgba(56, 189, 248, 0.45); }
-    .avatar-card.mafia-ally { border-color: rgba(248, 81, 73, 0.65); }
-
-    .av-circle {
-      width: 36px; height: 36px; border-radius: 50%; flex-shrink: 0;
-      display: flex; align-items: center; justify-content: center; font-size: 18px;
-      background: linear-gradient(135deg, #252f48, #151b2b); border: 1px solid #384669;
-    }
-    .av-info { flex: 1; min-width: 0; }
-    .av-name { font-size: 12.5px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .av-tag { font-size: 10.5px; color: var(--muted); }
-    .av-badge {
-      position: absolute; top: -6px; right: -4px; font-size: 13px;
-      background: #111827; border: 1px solid var(--border); border-radius: 8px; padding: 1px 5px;
-    }
-
-    .cutscene-overlay {
-      position: absolute; inset: 0; z-index: 10;
-      background: rgba(6, 9, 15, 0.92); backdrop-filter: blur(4px);
-      display: flex; flex-direction: column; align-items: center; justify-content: center;
-      text-align: center; padding: 14px; animation: fadeInScene 0.35s ease;
-    }
-    @keyframes fadeInScene { from { opacity: 0; transform: scale(0.92); } to { opacity: 1; transform: scale(1); } }
-    .scene-emoji { font-size: 46px; margin-bottom: 6px; animation: pulsePop 0.7s ease infinite alternate; }
-    @keyframes pulsePop { from { transform: scale(0.95); } to { transform: scale(1.12); } }
-    .scene-title { font-size: 16px; font-weight: 900; margin-bottom: 4px; }
-    .scene-sub { font-size: 12px; color: var(--muted); }
-
-    .role-strip {
-      display: flex; justify-content: space-between; align-items: center;
-      background: var(--card); border: 1px solid var(--border); border-radius: 13px;
-      padding: 9px 12px; margin-bottom: 10px;
-    }
-    .role-pill { display: flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 900; }
-
-    .boost-banner {
-      background: linear-gradient(90deg, rgba(245, 158, 11, 0.2), rgba(168, 85, 247, 0.2));
-      border: 1px solid rgba(245, 158, 11, 0.5); border-radius: 11px;
-      padding: 8px 10px; text-align: center; font-size: 12px; font-weight: 800;
-      color: #fde68a; margin-bottom: 10px; animation: popBanner 0.35s ease;
-    }
-    @keyframes popBanner { 0% { transform: scale(0.9); } 60% { transform: scale(1.03); } 100% { transform: scale(1); } }
-
-    .award-card {
-      background: linear-gradient(135deg, #181e30, #111522);
-      border: 1px solid rgba(245, 158, 11, 0.45); border-radius: 13px;
-      padding: 10px 12px; margin-bottom: 8px; display: flex; align-items: center; gap: 10px;
-    }
-    .award-icon { font-size: 26px; }
-    .lobby-item {
-      display: flex; justify-content: space-between; align-items: center;
-      padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 13px;
-    }
-    .lobby-item:last-child { border-bottom: none; }
-  </style>
-</head>
-<body>
-  <canvas id="fx-canvas"></canvas>
-  <div class="container">
-    <div class="topbar">
-      <button class="nav-btn" onclick="window.location.href='/'">‹ Menyu</button>
-      <div class="title">🎭 MAFIYA (4–10)</div>
-      <div style="display:flex; gap:5px;">
-        <button class="nav-btn" id="sound-btn" onclick="toggleSound()">🔊</button>
-        <button class="nav-btn" onclick="window.location.href='/roulette.html'">🔫</button>
-      </div>
-    </div>
-
-    <!-- 1. ASOSIY MENYU -->
-    <div id="menu-screen">
-      <div class="card">
-        <p style="font-size: 12.5px; color: var(--muted); margin-bottom: 10px;">
-          Salom, <strong id="player-name" style="color: var(--text);">Oʻyinchi</strong>! 4–10 kishilik grafik Mafiya jangiga kirish:
-        </p>
-        <div class="row">
-          <button class="btn btn-red" onclick="createRoom(false)">🔒 Doʻstlar bilan xona</button>
-          <button class="btn btn-secondary" onclick="createRoom(true)">🌐 Ochiq xona</button>
-        </div>
-        <button class="btn btn-gold" style="margin-bottom: 0;" onclick="showScreen('local-screen')">📱 Bitta telefonda (4–10 kishi)</button>
-      </div>
-
-      <div class="card">
-        <div class="row">
-          <input type="text" id="join-code" maxlength="4" placeholder="4 xonali xona kodi" />
-          <button class="btn btn-blue" style="width: 100px; margin-bottom: 0;" onclick="joinByCode()">Kirish</button>
-        </div>
-      </div>
-
-      <div class="card">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-          <span style="font-size: 12.5px; font-weight: 700;">📋 Ochiq Mafiya xonalari</span>
-          <button class="nav-btn" onclick="socket.emit('mafia_get_lobbies')">Yangilash</button>
-        </div>
-        <div id="lobbies-list" style="font-size: 12.5px; color: var(--muted);">Hozircha ochiq xonalar yoʻq...</div>
-      </div>
-    </div>
-
-    <!-- 2. LOBBI (4–10 KISHI) -->
-    <div id="lobby-screen" class="hidden">
-      <div class="card" style="text-align: center;">
-        <div style="font-size: 12px; color: var(--muted);">Xona kodi (4–10 oʻyinchi)</div>
-        <div id="lobby-code" style="font-size: 28px; font-weight: 900; color: var(--red); margin: 4px 0;">----</div>
-        <button class="btn btn-success" onclick="shareInvite()">📤 Doʻstlarni Telegramda chaqirish</button>
-      </div>
-
-      <div class="card">
-        <div style="font-size: 12.5px; font-weight: 800; margin-bottom: 8px;">
-          👥 Qoʻshilganlar (<span id="players-count">1</span>/10):
-        </div>
-        <div id="lobby-players-list"></div>
-
-        <div id="host-controls" class="hidden" style="margin-top: 10px;">
-          <button id="start-mafia-btn" class="btn btn-red" disabled onclick="hostStartGame()">🚀 Oʻyinni boshlash (Kamida 4 kishi)</button>
-        </div>
-        <div id="guest-wait-msg" class="hidden" style="text-align:center; font-size:12px; color:var(--muted); margin-top:8px;">
-          ⏳ Xona egasi oʻyinni boshlashini kuting...
-        </div>
-        <button class="btn btn-secondary" style="margin-top: 6px; margin-bottom: 0;" onclick="location.reload()">Chiqish</button>
-      </div>
-    </div>
-
-    <!-- 3. O'YINDAN OLDINGI TEZKOR QO'LLANMA VA TAYYORLIK -->
-    <div id="briefing-screen" class="hidden">
-      <div class="brief-role-box">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-          <span style="font-size:11px; font-weight:800; color:var(--blue);">SENING MAXFIY ROLING</span>
-          <button class="nav-btn" id="brief-eye-btn" onclick="toggleBriefingRole()">🙈 Yashirish</button>
-        </div>
-        <div id="brief-role-visible">
-          <div id="brief-role-emoji" style="font-size:38px; margin-bottom:2px;">🎭</div>
-          <div id="brief-role-name" style="font-size:19px; font-weight:900; margin-bottom:4px;">MAFIYA</div>
-          <div id="brief-role-task" style="font-size:12px; color:var(--text); line-height:1.4;">---</div>
-        </div>
-        <div id="brief-role-hidden" class="hidden" style="padding:18px 0; font-size:13px; color:var(--muted); font-weight:800;">
-          🔒 Roling yashirildi (yon-atrofdagilar koʻrmasligi uchun)
-        </div>
-      </div>
-
-      <div class="card" style="padding: 11px;">
-        <div style="font-size:12.5px; font-weight:900; color:var(--gold); margin-bottom:8px;">
-          📖 15 soniyada oʻyin qoidasi:
-        </div>
-        <div class="rule-step">
-          <div class="step-ico">🌙</div>
-          <div class="step-txt"><strong>1. Tun (30 soniya):</strong> Shahar uxlaydi. <strong>Mafiya</strong> qurbon tanlaydi, <strong>Komissar</strong> shubhali odamni tekshiradi, <strong>Doktor</strong> bir kishini oʻlimdan qutqaradi.</div>
-        </div>
-        <div class="rule-step">
-          <div class="step-ico">☀️</div>
-          <div class="step-txt"><strong>2. Tong va Bahs:</strong> Ekranda tunda nima boʻlgani koʻrinadi. Tirik qolganlar bir-biriga savol berib Mafiyani qidiradi.</div>
-        </div>
-        <div class="rule-step">
-          <div class="step-ico">🗳️</div>
-          <div class="step-txt"><strong>3. Ovoz berish:</strong> Eng koʻp ovoz olgan oʻyinchi chiqib ketadi. Hamma Mafiya topilsa — <strong>Tinch aholi</strong>, tenglashsa — <strong>Mafiya</strong> yutadi!</div>
-        </div>
-      </div>
-
-      <div class="card" style="padding: 11px;">
-        <div style="font-size:12px; font-weight:800; margin-bottom:6px;">
-          ⏳ Hamma «Tayyorman» ni bosgach oʻyin boshlanadi (<span id="ready-counter">0/0</span>):
-        </div>
-        <div id="briefing-ready-list" style="margin-bottom: 10px;"></div>
-        <button id="briefing-ready-btn" class="btn btn-success" style="margin-bottom:0;" onclick="confirmBriefingReady()">
-          ✅ Tushundim, Tayyorman!
-        </button>
-      </div>
-    </div>
-
-    <!-- 4. ONLAYN GRAFIK O'YIN EKRANI -->
-    <div id="game-screen" class="hidden">
-      <div class="role-strip">
-        <div class="role-pill" id="my-role-display">🎭 Rol: Yashirin</div>
-        <button class="nav-btn" id="eye-btn" onclick="toggleMyRole()">🙈 Yashirish</button>
-      </div>
-
-      <div id="boost-box" class="boost-banner hidden"></div>
-
-      <div class="visual-stage night-sky" id="visual-stage">
-        <div class="sky-header">
-          <div class="celestial">
-            <div class="orb" id="phase-orb">🌙</div>
-            <div>
-              <div id="phase-title">1-TUN</div>
-              <div id="phase-hint" style="font-size:11px; color:var(--muted); font-weight:600;">Harakat tanla</div>
-            </div>
-          </div>
-          <div class="stage-timer" id="phase-timer">00:30</div>
-        </div>
-
-        <div class="town-grid" id="town-grid"></div>
-
-        <div id="cutscene-box" class="cutscene-overlay hidden">
-          <div class="scene-emoji" id="scene-emoji">🛡️</div>
-          <div class="scene-title" id="scene-title">Qutqarildi!</div>
-          <div class="scene-sub" id="scene-sub">Doktor tunda Mafiya zarbasini qaytardi</div>
-        </div>
-      </div>
-
-      <button id="skip-vote-btn" class="btn btn-secondary hidden" onclick="skipVote()">⏭️ Ovoz berishni oʻtkazib yuborish</button>
-    </div>
-
-    <!-- 5. YAKUNIY PODIUM VA TITULLAR -->
-    <div id="result-screen" class="hidden">
-      <div class="card" style="text-align: center;">
-        <div id="winner-emoji" style="font-size: 44px; margin-bottom: 4px;">🏆</div>
-        <h2 id="winner-title" style="font-size: 19px; margin-bottom: 4px;">Tinch aholi gʻolib!</h2>
-        <p id="winner-sub" style="font-size: 12px; color: var(--muted);">Barcha Mafiya aʼzolari fosh etildi</p>
-      </div>
-      <div id="awards-list"></div>
-      <button class="btn btn-blue" onclick="location.reload()">🔄 Yangi oʻyin</button>
-    </div>
-
-    <!-- 6. BITTA TELEFONDA PASS & PLAY -->
-    <div id="local-screen" class="hidden">
-      <div class="card">
-        <h3 style="font-size: 15px; margin-bottom: 8px;">📱 Bitta telefonda Mafiya (4–10)</h3>
-        <select id="local-count" style="margin-bottom: 10px;">
-          <option value="4">4 oʻyinchi (1 Mafiya, 1 Komissar, 1 Doktor)</option>
-          <option value="5">5 oʻyinchi (1 Mafiya, 1 Komissar, 1 Doktor)</option>
-          <option value="6" selected>6 oʻyinchi (2 Mafiya, 1 Komissar, 1 Doktor)</option>
-          <option value="7">7 oʻyinchi (2 Mafiya, 1 Komissar, 1 Doktor)</option>
-          <option value="8">8 oʻyinchi (2 Mafiya, 1 Komissar, 1 Doktor)</option>
-          <option value="9">9 oʻyinchi (3 Mafiya, 1 Komissar, 1 Doktor)</option>
-          <option value="10">10 oʻyinchi (3 Mafiya, 1 Komissar, 1 Doktor)</option>
-        </select>
-        <button class="btn btn-gold" onclick="startLocalPass()">🎴 Rollarni tarqatish</button>
-        <button class="btn btn-secondary" style="margin-bottom: 0;" onclick="showScreen('menu-screen')">Orqaga</button>
-      </div>
-    </div>
-
-    <div id="local-pass-screen" class="hidden">
-      <div class="card" style="text-align: center; padding: 24px 16px;">
-        <div id="local-step-title" style="font-size: 15px; font-weight: 800; color: var(--gold); margin-bottom: 12px;">1-oʻyinchi</div>
-        <div id="local-secret-box" class="hidden" style="margin: 16px 0;">
-          <div id="local-role-emoji" style="font-size: 46px; margin-bottom: 6px;">🔪</div>
-          <div id="local-role-text" style="font-size: 21px; font-weight: 900;">MAFIYA</div>
-          <div id="local-role-sub" style="font-size: 12px; color: var(--muted); margin-top: 4px;">---</div>
-        </div>
-        <button id="local-action-btn" class="btn btn-red" onclick="nextLocalStep()">👁️ Rolni koʻrish</button>
-      </div>
-    </div>
-  </div>
     <script>
     const tg = window.Telegram?.WebApp;
     if (tg) { tg.ready(); tg.expand(); }
 
-    const socket = io();
+    const socketReady = typeof io !== 'undefined';
+    const socket = socketReady ? io() : {
+      id: 'offline',
+      emit: () => alert('⏳ Server uygʻonmoqda! 15 soniya kutib tepadan ⋮ → Reload Page bosing.'),
+      on: () => {}
+    };
+
     const BOT_USERNAME = 'uz_game_hub_bot';
     const tgUser = tg?.initDataUnsafe?.user;
     const playerName = tgUser?.first_name || 'Oʻyinchi_' + Math.floor(Math.random() * 999);
@@ -437,11 +74,8 @@
       function draw() {
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         for (const p of pieces) {
-          p.x += p.vx;
-          p.y += p.vy;
-          p.rot += 5;
-          ctx.save();
-          ctx.translate(p.x, p.y);
+          p.x += p.vx; p.y += p.vy; p.rot += 5;
+          ctx.save(); ctx.translate(p.x, p.y);
           ctx.rotate((p.rot * Math.PI) / 180);
           ctx.fillStyle = p.c;
           ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
@@ -473,25 +107,14 @@
       }
     };
 
-    let currentRoomId = null;
-    let isHost = false;
-    let myRole = 'citizen';
-    let roleHidden = false;
-    let briefRoleHidden = false;
-    let iAmBriefingReady = false;
-    let mafiaAllies = [];
-    let knownChecks = {};
-    let playersState = [];
-    let currentPhase = 'night';
-    let selectedTargetId = null;
-    let dayVotesMap = {};
-    let timerInt = null;
-    let secLeft = 30;
+    let currentRoomId = null, isHost = false, myRole = 'citizen';
+    let roleHidden = false, briefRoleHidden = false, iAmBriefingReady = false;
+    let mafiaAllies = [], knownChecks = {}, playersState = [];
+    let currentPhase = 'night', selectedTargetId = null, dayVotesMap = {};
+    let timerInt = null, secLeft = 30;
 
     const urlRoom = new URLSearchParams(window.location.search).get('room');
-    if (urlRoom) {
-      socket.emit('mafia_join_room', { roomId: urlRoom, name: playerName, userId: playerUserId });
-    }
+    if (urlRoom) socket.emit('mafia_join_room', { roomId: urlRoom, name: playerName, userId: playerUserId });
 
     function showScreen(id) {
       ['menu-screen', 'lobby-screen', 'briefing-screen', 'game-screen', 'result-screen', 'local-screen', 'local-pass-screen'].forEach((s) => {
@@ -505,9 +128,7 @@
 
     function joinByCode() {
       const code = document.getElementById('join-code').value.trim();
-      if (code.length === 4) {
-        socket.emit('mafia_join_room', { roomId: code, name: playerName, userId: playerUserId });
-      }
+      if (code.length === 4) socket.emit('mafia_join_room', { roomId: code, name: playerName, userId: playerUserId });
     }
 
     function shareInvite() {
@@ -518,11 +139,8 @@
       else window.open(url, '_blank');
     }
 
-    function hostStartGame() {
-      socket.emit('mafia_start_game', { roomId: currentRoomId });
-    }
+    function hostStartGame() { socket.emit('mafia_start_game', { roomId: currentRoomId }); }
 
-    // ================= BRIEFING (QO'LLANMA VA TAYYORLIK) =================
     function toggleBriefingRole() {
       briefRoleHidden = !briefRoleHidden;
       document.getElementById('brief-role-visible').classList.toggle('hidden', briefRoleHidden);
@@ -561,9 +179,7 @@
       btn.textContent = '⏳ Boshqalar kutilmoqda...';
       socket.emit('mafia_player_ready', { roomId: currentRoomId });
     }
-
-    // ================= O'YIN ICHIDAGI FUNKSIYALAR =================
-    function toggleMyRole() {
+          function toggleMyRole() {
       roleHidden = !roleHidden;
       const meta = ROLE_META[myRole] || ROLE_META.citizen;
       const el = document.getElementById('my-role-display');
@@ -609,7 +225,6 @@
       const grid = document.getElementById('town-grid');
       const me = playersState.find((p) => p.id === socket.id);
       const amIAlive = me?.alive;
-
       const voteCounts = {};
       Object.values(dayVotesMap).forEach((tid) => {
         if (tid !== 'skip') voteCounts[tid] = (voteCounts[tid] || 0) + 1;
@@ -642,9 +257,7 @@
         if (p.alive && isSelected) {
           if (currentPhase === 'night') {
             subTag = myRole === 'mafia' ? '🎯 Nishon' : (myRole === 'doctor' ? '🛡️ Himoya' : '🔍 Tekshiruv');
-          } else {
-            subTag = '🗳️ Ovoz berildi';
-          }
+          } else subTag = '🗳️ Ovoz berildi';
         }
 
         const avEmoji = !p.alive ? '💀' : (isMe ? '😎' : '👤');
@@ -672,7 +285,6 @@
         if (myRole === 'citizen') return;
         if (myRole === 'mafia' && (targetId === socket.id || mafiaAllies.includes(targetId))) return;
         if (myRole === 'detective' && targetId === socket.id) return;
-
         selectedTargetId = targetId;
         if (tg?.HapticFeedback) tg.HapticFeedback.impactOccurred('medium');
         renderTownGrid();
@@ -692,7 +304,6 @@
       socket.emit('mafia_day_vote', { roomId: currentRoomId, targetId: 'skip' });
     }
 
-    // ================= SOCKET HODISALARI =================
     socket.on('mafia_lobbies_list', (list) => {
       const box = document.getElementById('lobbies-list');
       if (!list.length) { box.innerHTML = 'Hozircha ochiq xonalar yoʻq...'; return; }
@@ -709,7 +320,6 @@
       currentRoomId = roomId;
       isHost = socket.id === hostId;
       showScreen('lobby-screen');
-
       document.getElementById('lobby-code').textContent = roomId;
       document.getElementById('players-count').textContent = players.length;
       document.getElementById('lobby-players-list').innerHTML = players.map((p, i) => `
@@ -718,24 +328,16 @@
           <span style="font-size:11px; color:var(--green);">Tayyor</span>
         </div>
       `).join('');
-
       document.getElementById('host-controls').classList.toggle('hidden', !isHost);
       document.getElementById('guest-wait-msg').classList.toggle('hidden', isHost);
-
       const btn = document.getElementById('start-mafia-btn');
       btn.disabled = players.length < 4;
-      btn.textContent = players.length < 4
-        ? `🚀 Oʻyinni boshlash (${players.length}/4 kishi)`
-        : `🚀 Oʻyinni boshlash (${players.length} kishi)`;
+      btn.textContent = players.length < 4 ? `🚀 Oʻyinni boshlash (${players.length}/4 kishi)` : `🚀 Oʻyinni boshlash (${players.length} kishi)`;
     });
 
     socket.on('mafia_briefing', ({ myRole: r, allies, players, readyIds }) => {
-      myRole = r;
-      mafiaAllies = allies || [];
-      playersState = players;
-      iAmBriefingReady = false;
-      briefRoleHidden = false;
-
+      myRole = r; mafiaAllies = allies || []; playersState = players;
+      iAmBriefingReady = false; briefRoleHidden = false;
       showScreen('briefing-screen');
       document.getElementById('brief-role-visible').classList.remove('hidden');
       document.getElementById('brief-role-hidden').classList.add('hidden');
@@ -752,44 +354,31 @@
         if (allyNames) extraAllies = ` (Sheriklaring: ${allyNames})`;
       }
       document.getElementById('brief-role-task').textContent = meta.task + extraAllies;
-
       const btn = document.getElementById('briefing-ready-btn');
       btn.disabled = false;
       btn.textContent = '✅ Tushundim, Tayyorman!';
       renderBriefingReadyList(readyIds || []);
     });
 
-    socket.on('mafia_ready_update', ({ readyIds }) => {
-      renderBriefingReadyList(readyIds || []);
-    });
+    socket.on('mafia_ready_update', ({ readyIds }) => renderBriefingReadyList(readyIds || []));
 
     socket.on('mafia_game_started', ({ myRole: r, allies, players, round, duration }) => {
-      myRole = r;
-      mafiaAllies = allies || [];
-      playersState = players;
-      knownChecks = {};
-      roleHidden = false;
-      currentPhase = 'night';
-      selectedTargetId = null;
-
+      myRole = r; mafiaAllies = allies || []; playersState = players;
+      knownChecks = {}; roleHidden = false; currentPhase = 'night'; selectedTargetId = null;
       showScreen('game-screen');
       const meta = ROLE_META[myRole];
       document.getElementById('my-role-display').innerHTML = `${meta.emoji} Sening roling: <u>${meta.label}</u>`;
       document.getElementById('my-role-display').style.color = meta.color;
       document.getElementById('eye-btn').textContent = '🙈 Yashir';
-
       setupPhaseUI('night', round, duration);
       renderTownGrid();
       showBoost(`🌙 1-Tun boshlandi! Roling: ${meta.emoji} ${meta.label}`);
     });
 
     function setupPhaseUI(phase, round, duration) {
-      currentPhase = phase;
-      selectedTargetId = null;
-      dayVotesMap = {};
+      currentPhase = phase; selectedTargetId = null; dayVotesMap = {};
       const stage = document.getElementById('visual-stage');
       const me = playersState.find((p) => p.id === socket.id);
-
       if (phase === 'night') {
         stage.className = 'visual-stage night-sky';
         document.getElementById('phase-orb').textContent = '🌙';
@@ -811,52 +400,72 @@
     }
 
     socket.on('mafia_detective_result', ({ targetId, targetName, isMafia }) => {
-      knownChecks[targetId] = isMafia;
-      renderTownGrid();
-      playCutscene(
-        isMafia ? '🚨' : '✅',
-        isMafia ? `FOSH ETILDI: ${targetName}!` : `TOZA: ${targetName}`,
-        isMafia ? 'U haqiqiy MAFIYA! Tongda hammani ishontir!' : 'Bu oʻyinchi TINCH AHOLI.',
-        'heal'
-      );
+      knownChecks[targetId] = isMafia; renderTownGrid();
+      playCutscene(isMafia ? '🚨' : '✅', isMafia ? `FOSH ETILDI: ${targetName}!` : `TOZA: ${targetName}`,
+        isMafia ? 'U haqiqiy MAFIYA! Tongda hammani ishontir!' : 'Bu oʻyinchi TINCH AHOLI.', 'heal');
       if (isMafia) showBoost('🦅 Ajoyib! Mafiyani topding!');
     });
 
-    socket.on('mafia_vote_update', ({ votes }) => {
-      dayVotesMap = votes;
-      renderTownGrid();
-    });
+    socket.on('mafia_vote_update', ({ votes }) => { dayVotesMap = votes; renderTownGrid(); });
 
     socket.on('mafia_phase_update', ({ phase, round, duration, players, event }) => {
-      playersState = players;
-      setupPhaseUI(phase, round, duration);
-      renderTownGrid();
-
+      playersState = players; setupPhaseUI(phase, round, duration); renderTownGrid();
       if (event) {
-        if (event.type === 'saved') {
-          playCutscene('🛡️', 'QUTQARILDI!', `Doktor ${event.targetName}ni oʻlimdan saqlab qoldi!`, 'heal');
-          showBoost('💉 Doktor mahorati! Kechasi hech kim oʻlmadi!');
-        } else if (event.type === 'killed') {
-          playCutscene('💥', `${event.targetName} HALOK BOʻLDI`, `Uning roli: ${ROLE_META[event.targetRole]?.label || ''}`, 'shot');
-        } else if (event.type === 'exiled') {
-          playCutscene('⚖️', `${event.targetName} CHETLATILDI`, `Asl roli: ${ROLE_META[event.targetRole]?.label || ''}`, 'shot');
-          if (event.targetRole === 'mafia') showBoost('👏 Zoʻr mantiq! Shahar Mafiyani topdi!');
-        } else if (event.type === 'tie') {
-          playCutscene('🤝', 'OVOZLAR TENG', 'Bugun hech kim oʻyindan chiqarilmadi', 'info');
-        }
+        if (event.type === 'saved') { playCutscene('🛡️', 'QUTQARILDI!', `Doktor ${event.targetName}ni oʻlimdan saqlab qoldi!`, 'heal'); showBoost('💉 Doktor mahorati!'); }
+        else if (event.type === 'killed') playCutscene('💥', `${event.targetName} HALOK BOʻLDI`, `Uning roli: ${ROLE_META[event.targetRole]?.label || ''}`, 'shot');
+        else if (event.type === 'exiled') { playCutscene('⚖️', `${event.targetName} CHETLATILDI`, `Asl roli: ${ROLE_META[event.targetRole]?.label || ''}`, 'shot'); if (event.targetRole === 'mafia') showBoost('👏 Zoʻr mantiq!'); }
+        else if (event.type === 'tie') playCutscene('🤝', 'OVOZLAR TENG', 'Bugun hech kim oʻyindan chiqarilmadi', 'info');
       }
     });
 
-    socket.on('mafia_game_ended', ({ winner, players, awards }) => {
-      clearInterval(timerInt);
-      showScreen('result-screen');
-      launchConfetti();
-      playFx('win');
-
+    socket.on('mafia_game_ended', ({ winner, awards }) => {
+      clearInterval(timerInt); showScreen('result-screen'); launchConfetti(); playFx('win');
       const isTownWin = winner === 'town';
       document.getElementById('winner-emoji').textContent = isTownWin ? '🏆' : '🔪';
       document.getElementById('winner-title').textContent = isTownWin ? 'TINCH AHOLI GʻOLIB!' : 'MAFIYA GʻOLIB BOʻLDI!';
-      document.getElementById('winner-sub').textContent = isTownWin
-        ? 'Shahar barcha jinoyatchilardan tozalandi!'
-        : 'Mafiya shaharni toʻliq qoʻ
-  
+      document.getElementById('winner-sub').textContent = isTownWin ? 'Shahar barcha jinoyatchilardan tozalandi!' : 'Mafiya shaharni toʻliq qoʻlga oldi!';
+      document.getElementById('awards-list').innerHTML = awards.map((a) => `
+        <div class="award-card"><div class="award-icon">${a.badge}</div><div>
+          <div style="font-size:13px; font-weight:900; color:var(--gold);">${a.title}</div>
+          <div style="font-size:12.5px; font-weight:800;">${a.name} <span style="color:var(--muted);">(${ROLE_META[a.role]?.label})</span></div>
+          <div style="font-size:11px; color:var(--muted);">${a.desc}</div>
+        </div></div>
+      `).join('');
+    });
+
+    socket.on('mafia_error', (msg) => { if (tg) tg.showAlert(msg, () => location.reload()); else { alert(msg); location.reload(); } });
+
+    let localDeck = [], localStep = 0, localShown = false;
+    function startLocalPass() {
+      const n = Number(document.getElementById('local-count').value) || 6;
+      const mCount = n >= 9 ? 3 : (n >= 6 ? 2 : 1);
+      localDeck = [...Array(mCount).fill('mafia'), 'detective', 'doctor', ...Array(n - mCount - 2).fill('citizen')].sort(() => Math.random() - 0.5);
+      localStep = 0; localShown = false; updateLocalView(); showScreen('local-pass-screen');
+    }
+    function updateLocalView() {
+      document.getElementById('local-step-title').textContent = `${localStep + 1}-oʻyinchi (${localStep + 1}/${localDeck.length})`;
+      document.getElementById('local-secret-box').classList.add('hidden');
+      document.getElementById('local-action-btn').textContent = '👁️ Rolni koʻrish';
+      document.getElementById('local-action-btn').className = 'btn btn-red';
+    }
+    function nextLocalStep() {
+      if (!localShown) {
+        localShown = true; const r = localDeck[localStep]; const meta = ROLE_META[r];
+        document.getElementById('local-role-emoji').textContent = meta.emoji;
+        document.getElementById('local-role-text').textContent = meta.label.toUpperCase();
+        document.getElementById('local-role-text').style.color = meta.color;
+        document.getElementById('local-role-sub').textContent = meta.task;
+        document.getElementById('local-secret-box').classList.remove('hidden');
+        document.getElementById('local-action-btn').textContent = localStep + 1 < localDeck.length ? '🙈 Yashir va keyingisiga uzat ➡️' : '🌙 Oʻyinni boshlash!';
+        document.getElementById('local-action-btn').className = 'btn btn-success';
+      } else {
+        localShown = false; localStep++;
+        if (localStep < localDeck.length) updateLocalView();
+        else { alert('🌙 Hamma koʻzini yumsin — Boshlovchi 1-tunni boshlaydi!'); showScreen('menu-screen'); }
+      }
+    }
+  </script>
+</body>
+</html>
+
+      
