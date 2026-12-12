@@ -791,4 +791,80 @@ io.on('connection', (socket) => {
       setTimeout(() => resolveMafiaDay(roomId), 1000);
     }
   });
-  
+    socket.on('disconnect', () => {
+    if (waitingRandom && waitingRandom.id === socket.id) waitingRandom = null;
+    if (waitingChessRandom && waitingChessRandom.id === socket.id) waitingChessRandom = null;
+    if (waitingCheckersRandom && waitingCheckersRandom.id === socket.id) waitingCheckersRandom = null;
+    if (waitingBsRandom && waitingBsRandom.id === socket.id) waitingBsRandom = null;
+
+    for (const [id, room] of Object.entries(rooms)) {
+      const idx = room.players.findIndex((p) => p.id === socket.id);
+      if (idx !== -1) {
+        const other = room.players[1 - idx];
+        if (other) io.to(other.id).emit('opponent_left', "Raqib o'yindan chiqib ketdi.");
+        delete rooms[id]; io.emit('lobbies_list', getPublicLobbies());
+      }
+    }
+    for (const [id, room] of Object.entries(chessRooms)) {
+      const idx = room.players.findIndex((p) => p.id === socket.id);
+      if (idx !== -1) {
+        const other = room.players[1 - idx];
+        if (other) io.to(other.id).emit('chess_game_over', { message: "Raqib o'yindan chiqib ketdi — sen gʻolibsan!" });
+        delete chessRooms[id]; io.emit('chess_lobbies_list', getChessLobbies());
+      }
+    }
+    for (const [id, room] of Object.entries(checkersRooms)) {
+      const idx = room.players.findIndex((p) => p.id === socket.id);
+      if (idx !== -1) {
+        const other = room.players[1 - idx];
+        if (other) io.to(other.id).emit('checkers_game_over', { message: "Raqib o'yindan chiqib ketdi — sen gʻolibsan!" });
+        delete checkersRooms[id]; io.emit('checkers_lobbies_list', getCheckersLobbies());
+      }
+    }
+    for (const [id, room] of Object.entries(bsRooms)) {
+      const idx = room.players.findIndex((p) => p.id === socket.id);
+      if (idx !== -1) {
+        const other = room.players[1 - idx];
+        if (other) io.to(other.id).emit('bs_game_over', { message: "Raqib o'yindan chiqib ketdi — sen gʻolibsan!" });
+        delete bsRooms[id]; io.emit('bs_lobbies_list', getBsLobbies());
+      }
+    }
+    for (const [id, room] of Object.entries(mafiaRooms)) {
+      const idx = room.players.findIndex((p) => p.id === socket.id);
+      if (idx !== -1) {
+        if (!room.started || room.phase === 'briefing') {
+          room.players.splice(idx, 1);
+          room.readyPlayers.delete(socket.id);
+          if (room.players.length === 0) delete mafiaRooms[id];
+          else if (room.phase === 'briefing' && room.players.length < 3) {
+            io.to('mafia_' + id).emit('mafia_error', "Oʻyinchi chiqib ketgani uchun oʻyin toʻxtatildi.");
+            delete mafiaRooms[id];
+          } else if (room.phase === 'briefing') {
+            io.to('mafia_' + id).emit('mafia_ready_update', { readyIds: Array.from(room.readyPlayers) });
+            if (room.players.every((p) => room.readyPlayers.has(p.id))) beginMafiaNightOne(id);
+          } else {
+            if (room.hostId === socket.id) room.hostId = room.players[0].id;
+            io.to('mafia_' + id).emit('mafia_lobby_update', { roomId: id, hostId: room.hostId, players: room.players });
+          }
+          io.emit('mafia_lobbies_list', getMafiaLobbies());
+        } else {
+          room.players[idx].alive = false;
+        }
+      }
+    }
+  });
+});
+
+const PORT = process.env.PORT || 3000;
+server.listen(PORT, async () => {
+  console.log(`Server ${PORT}-portda ishga tushdi`);
+  if (BOT_TOKEN) {
+    try {
+      const data = await telegramApi('setWebhook', { url: `${APP_URL}/webhook` });
+      console.log('Webhook holati:', data.ok ? 'Ulandi (OK)' : data.description);
+    } catch (e) {
+      console.error('Webhook ulashda xato:', e.message);
+    }
+  }
+});
+
